@@ -1,6 +1,7 @@
 import { env } from 'cloudflare:workers';
 import { NextRequest, NextResponse } from 'next/server';
 import { getChatGPTUser } from '../../chatgpt-auth';
+import { ensureDatabase } from '../../../db/initialize';
 
 type AgentJob = {
   company: string;
@@ -31,7 +32,7 @@ function isValid(job: AgentJob) {
     const url = new URL(job.officialUrl);
     return Boolean(job.company && job.role && job.companyType && job.industry && job.track && job.batch &&
       Array.isArray(job.base) && job.base.length && Array.isArray(job.tags) &&
-      job.graduationYear === 2027 && job.applyStatus === '可投递' && url.protocol === 'https:' &&
+      job.graduationYear === 2027 && ['可投递', '待核验', '已截止'].includes(job.applyStatus) && url.protocol === 'https:' &&
       /^\d{4}-\d{2}-\d{2}$/.test(job.verifiedAt) && job.score >= 0 && job.score <= 10);
   } catch {
     return false;
@@ -39,6 +40,7 @@ function isValid(job: AgentJob) {
 }
 
 export async function GET() {
+  await ensureDatabase();
   const userId = await currentUserId();
   const result = await env.DB.prepare(`
     SELECT id, company, role, company_type, industry, base_json, track, tags_json,
@@ -71,6 +73,7 @@ export async function GET() {
 }
 
 export async function POST(request: NextRequest) {
+  await ensureDatabase();
   const userId = await currentUserId();
   const body = await request.json() as { jobs?: AgentJob[]; appendOnly?: boolean };
   if (!Array.isArray(body.jobs) || body.jobs.length === 0 || body.jobs.length > 25) {

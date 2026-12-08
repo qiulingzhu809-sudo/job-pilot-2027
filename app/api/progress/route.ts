@@ -3,18 +3,21 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getChatGPTUser } from '../../chatgpt-auth';
 import { getDb } from '../../../db';
 import { applicationProgress } from '../../../db/schema';
+import { ensureDatabase } from '../../../db/initialize';
 
 async function userId() {
   return (await getChatGPTUser())?.userId ?? 'local-preview';
 }
 
 export async function GET() {
+  await ensureDatabase();
   const uid = await userId();
   const rows = await getDb().select().from(applicationProgress).where(eq(applicationProgress.userId, uid));
   return NextResponse.json(rows);
 }
 
 export async function POST(request: NextRequest) {
+  await ensureDatabase();
   const uid = await userId();
   const body = await request.json() as { jobKey?: string; status?: string; note?: string };
   if (!body.jobKey || !body.status) return NextResponse.json({ error: '缺少岗位或状态' }, { status: 400 });

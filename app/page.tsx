@@ -5,6 +5,7 @@ import { ApplicationProfile, applicationProfileStorageKey, emptyApplicationProfi
 import { prepareAgentHandoff } from './agent-handoff';
 import { ApplicationRun, closeApplication, readApplication, resumeApplication, startApplication, uploadApplicationResume } from './application-runner';
 import { ProfileVault } from './profile-vault';
+import { FeedFreshness } from './feed-freshness';
 import { loadResumeFile, loadResumeMetadata, ResumeMetadata, saveResumeFile } from './resume-vault';
 
 type Job = {
@@ -281,6 +282,7 @@ export default function Home() {
       </div>
     </section>
 
+    <FeedFreshness />
     <section className="metric-grid" aria-label="求职概览">
       <button className={view === 'fresh' ? 'active' : ''} onClick={() => setView(view === 'fresh' ? 'all' : 'fresh')}><small>近 7 天新增 / 更新</small><strong>{String(metrics.fresh).padStart(2, '0')}</strong><span>保持岗位新鲜度 ↗</span></button>
       <button onClick={() => setView('all')}><small>官网核验可投</small><strong>{String(metrics.verified).padStart(2, '0')}</strong><span>不是转载链接 ↗</span></button>

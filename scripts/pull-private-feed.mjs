@@ -10,6 +10,8 @@ const exec = promisify(execFile);
 const root = fileURLToPath(new URL('../', import.meta.url));
 const runtime = resolve(root, '.runtime/feed');
 const watch = process.argv.includes('--watch');
+const radarUrl=(process.env.JOB_RADAR_URL||'http://localhost:3000').replace(/\/$/,'');
+async function report(payload){const response=await fetch(radarUrl+'/api/feed-status',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload),signal:AbortSignal.timeout(15000)});if(!response.ok)throw new Error('Unable to save feed status');}
 let config = {};
 try { config = JSON.parse(await readFile(resolve(root, '.runtime/feed-source.json'), 'utf8')); }
 catch (error) { if (error.code !== 'ENOENT') throw error; }
@@ -34,9 +36,10 @@ async function sync() {
     };
     const manifest=JSON.parse(await readGitHub('contents/manifest.json?ref=feed-data','application/vnd.github.raw+json'));
     if(!/^[a-f0-9]{64}$/.test(manifest.sha256))throw new Error('Invalid manifest digest');
-    let previous;
-    try { previous=JSON.parse(await readFile(resolve(runtime,'last-import.json'),'utf8')); } catch { /* first import */ }
-    if(previous?.sha256===manifest.sha256){record.status='success';record.unchanged=true;record.fetchedAt=manifest.fetchedAt;return true;}
+    const statusResponse=await fetch(radarUrl+'/api/feed-status',{signal:AbortSignal.timeout(15000)});
+    const previous=statusResponse.ok?await statusResponse.json():null;
+    if(previous?.status==='success'&&previous.sha256===manifest.sha256){record.status='success';record.unchanged=true;record.fetchedAt=manifest.fetchedAt;await report({...manifest,status:'success'});return true;}
+    await report({...manifest,status:'syncing'});
     // Fetch the blob as base64 JSON; gh/proxies may try to decompress raw gzip responses.
     const metadata=JSON.parse(await readGitHub('contents/jobs.json.gz?ref=feed-data'));
     if(!/^[a-f0-9]{40}$/.test(metadata.sha))throw new Error('Invalid blob reference');
@@ -53,11 +56,12 @@ async function sync() {
     await rename(temporary, destination);
     stage = 'import';
     const result = await exec(process.execPath, [resolve(root, 'scripts/sync-job-feed.mjs')], {
-      cwd: root, timeout: 180000, maxBuffer: 1024 * 1024,
+      cwd: root, timeout: 1800000, maxBuffer: 1024 * 1024,
       env: { ...process.env, JOB_FEED_URL: destination, JOB_RADAR_URL: process.env.JOB_RADAR_URL || 'http://localhost:3000', JOB_FEED_APPEND_ONLY: '1' },
     });
     record.status = 'success'; record.feedCount = feed.jobs.length; record.fetchedAt=manifest.fetchedAt;
     await writeFile(resolve(runtime,'last-import.json'),JSON.stringify(manifest));
+    await report({...manifest,status:'success'});
     console.log(result.stdout.trim());
   } catch (error) {
     record.status = 'failed'; record.stage = stage; record.error = error.code || error.name;
@@ -66,6 +70,7 @@ async function sync() {
       ? 'Download/JSON validation failed; check gh authentication and repository access.'
       : 'Local import failed; check the workbench server and its database migrations.';
     console.error(`私有岗位同步失败（${stage}/${record.error}）：${record.reason} 历史岗位保留。`);
+    await report({status:'failed',reason:stage==='download'?'云端数据读取失败，请确认 gh 已登录且具有私有数据仓库权限。':'岗位导入失败，历史数据保留，稍后自动重试。'}).catch(()=>{});
   } finally {
     record.finishedAt = new Date().toISOString();
     record.durationMs = Date.now() - started.getTime();
@@ -74,8 +79,8 @@ async function sync() {
   return record.status === 'success';
 }
 if (watch) {
-  // Give the parallel dev server time to bind its port. Never overlap syncs.
-  await new Promise(resolve => setTimeout(resolve, 10000));
+  // Wait for the fresh database/server to be ready rather than guessing startup time.
+  for(;;){try{if((await fetch(radarUrl+'/api/feed-status',{signal:AbortSignal.timeout(5000)})).ok)break;}catch{}await new Promise(resolve=>setTimeout(resolve,1000));}
   for (;;) {
     const ok = await sync();
     await new Promise(resolve => setTimeout(resolve, ok ? 5 * 60 * 1000 : 60 * 1000));

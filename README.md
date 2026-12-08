@@ -35,10 +35,11 @@ git clone https://github.com/qiulingzhu809-sudo/job-pilot-2027.git
 cd job-pilot-2027
 npm install
 npm run setup
+gh auth login
 npm run dev:all
 ```
 
-打开终端显示的本地网址（通常为 `http://localhost:3000`），确认 `http://127.0.0.1:8765/health` 返回 `status: ok`。首次启动没有岗位时，先按下方说明导入自己的岗位源。
+打开终端显示的本地网址（通常为 `http://localhost:3000`），确认 `http://127.0.0.1:8765/health` 返回 `status: ok`。gh 需要安装 GitHub CLI，并使用有私有数据仓库读取权限的账号登录一次。首次启动会自动初始化数据库并获取 GitHub 最近一次成功采集的数据，无需手动导入；全量导入可能需要几分钟，页面会显示同步状态和云端获取时间。
 
 1. 在“网申资料库”保存已确认的个人、联系方式和教育资料，可选择本地 PDF 简历。
 2. 选择岗位，点击“智能填写”，在页面确认框中点击“确认并打开浏览器”。
@@ -60,9 +61,9 @@ npm run dev:all
 
 ### 从私有岗位源同步
 
-私有 GitHub 采集源可在本机 `gh auth login` 后配置 `JOB_FEED_REPO=owner/private-repo`，或在忽略提交的 `.runtime/feed-source.json` 写入 `{"repository":"owner/private-repo"}`。数据源需提供 `feed-data` 分支的 `jobs.json`。
+默认使用 `qiulingzhu809-sudo/job-pilot-feed-private`，无需复制私有爬虫代码或配置数据源。使用 `gh auth login` 登录具备该仓库读取权限的账号即可；替换来源时可设置 `JOB_FEED_REPO=owner/private-repo`。最新产物是 `feed-data` 分支的 `manifest.json` 和 `jobs.json.gz`。
 
-运行 `npm run feed:pull` 拉取并导入；`npm run dev:all` 配置该来源后会每 30 分钟自动同步。该流程只追加公司、岗位名、URL 三元组中尚未存在的记录，不覆盖旧字段或投递进度。日志保存在 `.runtime/feed/sync-runs.jsonl`。网页每分钟刷新岗位列表；历史核验日期保留，不表示今天仍可投。云端采集可独立于本机运行，本机同步则需要工作台在线。
+正常启动 `npm run dev:all` 会自动检查最新版本，之后每 5 分钟检查一次；`npm run feed:pull` 仅供手动立即检查。该流程只追加公司、岗位名、URL 三元组中尚未存在的记录，不覆盖旧字段或投递进度。日志保存在 `.runtime/feed/sync-runs.jsonl`。网页每分钟刷新岗位列表，显示云端获取时间；历史核验日期不表示今天仍可投。关闭电脑不影响 GitHub 每日采集，重新启动雷达会获取最新成功版本。
 
 采集器应放在独立的私有仓库，工作台只消费标准 JSON。启动工作台后，可读取本地文件：
 
