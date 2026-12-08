@@ -11,7 +11,7 @@ try {
   copyFileSync(join(__dirname,'pull-private-feed.mjs'),join(root,'scripts/pull-private-feed.mjs'));
   const bytes=gzipSync(JSON.stringify({jobs:[{company:'测试公司',role:'测试岗位'}]}));
   const manifest={sha256:createHash('sha256').update(bytes).digest('hex'),fetchedAt:'2026-12-08T08:00:00+08:00'};
-  writeFileSync(join(root,'bin/gh'),'#!/usr/bin/env node\n'+`if(process.argv.some(x=>x.includes('jobs.json.gz')))process.stdout.write(Buffer.from('${bytes.toString('base64')}','base64'));else process.stdout.write(JSON.stringify({...${JSON.stringify(manifest)},...(process.env.BAD_FEED?{sha256:'0'.repeat(64)}:{})}));`);
+  writeFileSync(join(root,'bin/gh'),'#!/usr/bin/env node\n'+`if(process.argv.some(x=>x.includes('git/blobs/')))process.stdout.write(JSON.stringify({encoding:'base64',content:'${bytes.toString('base64')}'}));else if(process.argv.some(x=>x.includes('jobs.json.gz')))process.stdout.write(JSON.stringify({sha:'a'.repeat(40)}));else process.stdout.write(JSON.stringify({...${JSON.stringify(manifest)},...(process.env.BAD_FEED?{sha256:'0'.repeat(64)}:{})}));`);
   chmodSync(join(root,'bin/gh'),0o755);
   writeFileSync(join(root,'scripts/sync-job-feed.mjs'),`import {appendFileSync,readFileSync} from 'node:fs';if(process.env.JOB_FEED_APPEND_ONLY!=='1')throw Error('must append');if(JSON.parse(readFileSync(process.env.JOB_FEED_URL)).jobs.length!==1)throw Error('bad data');appendFileSync(${JSON.stringify(join(root,'imports'))},'1');`);
   const env={...process.env,PATH:join(root,'bin')+':'+process.env.PATH,JOB_FEED_REPO:'test/private'};

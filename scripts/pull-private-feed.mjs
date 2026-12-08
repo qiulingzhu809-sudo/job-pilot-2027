@@ -26,13 +26,23 @@ async function sync() {
   const record = { startedAt: started.toISOString() };
   let stage = 'download';
   try {
-    const readRemote = async (name, binary=false) => (await exec('gh', ['api', `repos/${repo}/contents/${name}?ref=feed-data`, '-H', 'Accept: application/vnd.github.raw+json'], {timeout:120000,maxBuffer:100*1024*1024,...(binary?{encoding:'buffer'}:{})})).stdout;
-    const manifest=JSON.parse(await readRemote('manifest.json'));
+    const readGitHub = async (path, media='application/vnd.github+json') => {
+      for(let attempt=0;attempt<3;attempt++){
+        try{return (await exec('gh', ['api', `repos/${repo}/${path}`, '-H', `Accept: ${media}`], {timeout:120000,maxBuffer:100*1024*1024})).stdout;}
+        catch(error){if(attempt===2)throw error;await new Promise(resolve=>setTimeout(resolve,1000*(attempt+1)));}
+      }
+    };
+    const manifest=JSON.parse(await readGitHub('contents/manifest.json?ref=feed-data','application/vnd.github.raw+json'));
     if(!/^[a-f0-9]{64}$/.test(manifest.sha256))throw new Error('Invalid manifest digest');
     let previous;
     try { previous=JSON.parse(await readFile(resolve(runtime,'last-import.json'),'utf8')); } catch { /* first import */ }
     if(previous?.sha256===manifest.sha256){record.status='success';record.unchanged=true;record.fetchedAt=manifest.fetchedAt;return true;}
-    const archive=await readRemote('jobs.json.gz',true);
+    // Fetch the blob as base64 JSON; gh/proxies may try to decompress raw gzip responses.
+    const metadata=JSON.parse(await readGitHub('contents/jobs.json.gz?ref=feed-data'));
+    if(!/^[a-f0-9]{40}$/.test(metadata.sha))throw new Error('Invalid blob reference');
+    const blob=JSON.parse(await readGitHub(`git/blobs/${metadata.sha}`));
+    if(blob.encoding!=='base64'||typeof blob.content!=='string')throw new Error('Invalid blob encoding');
+    const archive=Buffer.from(blob.content,'base64');
     if(createHash('sha256').update(archive).digest('hex')!==manifest.sha256)throw new Error('Feed digest mismatch');
     const stdout=gunzipSync(archive,{maxOutputLength:512*1024*1024}).toString('utf8');
     const feed = JSON.parse(stdout);
