@@ -23,11 +23,14 @@ try {
   const run=(extra={})=>new Promise((resolve,reject)=>{const child=spawn(process.execPath,[join(root,'scripts/pull-private-feed.mjs')],{env:{...env,...extra}});child.stdout.resume();child.stderr.resume();child.on('error',reject);child.on('exit',status=>resolve({status}));});
   assert.equal((await run()).status,0);assert.equal(readFileSync(join(root,'imports'),'utf8'),'1');
   assert.equal((await run()).status,0);assert.equal(readFileSync(join(root,'imports'),'utf8'),'1');
+  // A fresh/reset database must import even when the downloaded manifest cache remains.
+  status={status:'pending'};
+  assert.equal((await run()).status,0);assert.equal(readFileSync(join(root,'imports'),'utf8'),'11');
   const before=readFileSync(join(root,'.runtime/feed/jobs.json'),'utf8');
   assert.equal((await run({BAD_FEED:'1'})).status,1);
   assert.equal(readFileSync(join(root,'.runtime/feed/jobs.json'),'utf8'),before);
   const logs=readFileSync(join(root,'.runtime/feed/sync-runs.jsonl'),'utf8').trim().split('\n').map(JSON.parse);
-  assert.equal(logs[1].unchanged,true);assert.equal(logs[2].status,'failed');
+  assert.equal(logs[1].unchanged,true);assert.equal(logs[3].status,'failed');
   console.log('PASS: private gzip download, SHA256 validation, append-only import, unchanged skip, failure preserves last successful feed');
 }finally{server.close();rmSync(root,{recursive:true,force:true});}
 }
