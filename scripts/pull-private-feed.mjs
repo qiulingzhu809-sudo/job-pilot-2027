@@ -3,6 +3,8 @@ import { promisify } from 'node:util';
 import { mkdir, readFile, writeFile, appendFile, rename } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
+import { gunzipSync } from 'node:zlib';
+import { createHash } from 'node:crypto';
 
 const exec = promisify(execFile);
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -11,7 +13,7 @@ const watch = process.argv.includes('--watch');
 let config = {};
 try { config = JSON.parse(await readFile(resolve(root, '.runtime/feed-source.json'), 'utf8')); }
 catch (error) { if (error.code !== 'ENOENT') throw error; }
-const repo = process.env.JOB_FEED_REPO || config.repository;
+const repo = process.env.JOB_FEED_REPO || config.repository || 'qiulingzhu809-sudo/job-pilot-feed-private';
 if (!repo) {
   console.log('私有岗位同步未配置：设置 JOB_FEED_REPO 或 .runtime/feed-source.json 的 repository。');
   process.exit(watch ? 0 : 1);
@@ -24,7 +26,15 @@ async function sync() {
   const record = { startedAt: started.toISOString() };
   let stage = 'download';
   try {
-    const { stdout } = await exec('gh', ['api', `repos/${repo}/contents/jobs.json?ref=feed-data`, '-H', 'Accept: application/vnd.github.raw+json'], { timeout: 60000, maxBuffer: 50 * 1024 * 1024 });
+    const readRemote = async (name, binary=false) => (await exec('gh', ['api', `repos/${repo}/contents/${name}?ref=feed-data`, '-H', 'Accept: application/vnd.github.raw+json'], {timeout:120000,maxBuffer:100*1024*1024,...(binary?{encoding:'buffer'}:{})})).stdout;
+    const manifest=JSON.parse(await readRemote('manifest.json'));
+    if(!/^[a-f0-9]{64}$/.test(manifest.sha256))throw new Error('Invalid manifest digest');
+    let previous;
+    try { previous=JSON.parse(await readFile(resolve(runtime,'last-import.json'),'utf8')); } catch { /* first import */ }
+    if(previous?.sha256===manifest.sha256){record.status='success';record.unchanged=true;record.fetchedAt=manifest.fetchedAt;return true;}
+    const archive=await readRemote('jobs.json.gz',true);
+    if(createHash('sha256').update(archive).digest('hex')!==manifest.sha256)throw new Error('Feed digest mismatch');
+    const stdout=gunzipSync(archive,{maxOutputLength:512*1024*1024}).toString('utf8');
     const feed = JSON.parse(stdout);
     if (!Array.isArray(feed.jobs)) throw new Error('私有源未返回 jobs 数组');
     const temporary = resolve(runtime, 'jobs.json.next');
@@ -36,7 +46,8 @@ async function sync() {
       cwd: root, timeout: 180000, maxBuffer: 1024 * 1024,
       env: { ...process.env, JOB_FEED_URL: destination, JOB_RADAR_URL: process.env.JOB_RADAR_URL || 'http://localhost:3000', JOB_FEED_APPEND_ONLY: '1' },
     });
-    record.status = 'success'; record.feedCount = feed.jobs.length;
+    record.status = 'success'; record.feedCount = feed.jobs.length; record.fetchedAt=manifest.fetchedAt;
+    await writeFile(resolve(runtime,'last-import.json'),JSON.stringify(manifest));
     console.log(result.stdout.trim());
   } catch (error) {
     record.status = 'failed'; record.stage = stage; record.error = error.code || error.name;
@@ -57,7 +68,7 @@ if (watch) {
   await new Promise(resolve => setTimeout(resolve, 10000));
   for (;;) {
     const ok = await sync();
-    await new Promise(resolve => setTimeout(resolve, ok ? 30 * 60 * 1000 : 60 * 1000));
+    await new Promise(resolve => setTimeout(resolve, ok ? 5 * 60 * 1000 : 60 * 1000));
   }
 } else {
   if (!await sync()) process.exitCode = 1;

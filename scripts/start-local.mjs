@@ -4,9 +4,9 @@ const shell = process.platform === 'win32';
 const processes = [
   spawn('npm', ['run', 'dev'], { stdio: 'inherit', shell }),
   spawn('npm', ['run', 'browser:harness'], { stdio: 'inherit', shell }),
+  spawn(process.execPath, ['scripts/pull-private-feed.mjs', '--watch'], { stdio: 'inherit', shell }),
 ];
-const feed = spawn(process.execPath, ['scripts/pull-private-feed.mjs', '--watch'], { stdio: 'inherit' });
-processes.push(feed);
+// GitHub Actions collects data. This reader only downloads and imports its result.
 
 let stopping = false;
 function stop(code = 0) {
