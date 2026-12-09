@@ -2,6 +2,26 @@ const databaseName = 'job-pilot-private-vault';
 const storeName = 'documents';
 const resumeKey = 'primary-resume';
 
+export async function readResumeCache<T>(key: string): Promise<T | null> {
+  const db = await openVault();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(storeName, 'readonly');
+    const request = tx.objectStore(storeName).get(`parse:${key}`);
+    request.onsuccess = () => resolve(request.result?.value ?? null);
+    request.onerror = () => reject(request.error);
+    tx.oncomplete = () => db.close();
+  });
+}
+export async function writeResumeCache(key: string, value: unknown): Promise<void> {
+  const db = await openVault();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(storeName, 'readwrite');
+    tx.objectStore(storeName).put({ key: `parse:${key}`, value });
+    tx.oncomplete = () => { db.close(); resolve(); };
+    tx.onerror = () => { db.close(); reject(tx.error); };
+  });
+}
+
 type StoredResume = {
   key: string;
   name: string;

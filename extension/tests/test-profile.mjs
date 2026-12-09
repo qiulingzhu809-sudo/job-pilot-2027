@@ -1,0 +1,10 @@
+import assert from 'node:assert/strict';
+import {normalizeProfile,profileSummary} from '../profile.js';
+const old=normalizeProfile({personal:{name:'虚构',idNumber:'excluded'},contact:{email:'demo@example.com',address:'excluded'},education:{school:'虚构大学',major:'虚构专业'},attachments:{resumeName:'excluded.pdf'}});
+assert.equal(old.educations[0].school,'虚构大学');
+assert.equal(old.personal.idNumber,undefined);assert.equal(old.contact.address,undefined);assert.equal(old.attachments,undefined);
+assert.match(profileSummary(old),/教育经历 1 段/);
+assert.equal(normalizeProfile({...old,educations:[]}).educations.length,0);
+assert.equal(normalizeProfile({awards:[{name:'虚构奖项'}]}).awards.length,1);
+for(const value of [null,[],{}, {schemaVersion:99}, {personal:{name:123}}, {personal:{name:'x'},awards:'bad'}, {personal:{name:'x'},educations:[{}],projects:[{name:'x'.repeat(20001)}]}])assert.throws(()=>normalizeProfile(value));
+console.log('PASS: legacy education import, sensitive-field exclusion, repeat records, invalid imports');

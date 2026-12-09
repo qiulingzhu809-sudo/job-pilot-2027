@@ -1,5 +1,8 @@
 import { ChangeEvent, RefObject, useRef } from 'react';
 import { ApplicationProfile, ProfileSection } from './application-profile';
+import { ProfileRecordEditor } from './profile-record-editor';
+import { ResumeReview } from './resume-review';
+import { ProfileRecord, RecordKind } from './profile-records';
 import type { ResumeMetadata } from './resume-vault';
 
 type Props = {
@@ -9,6 +12,8 @@ type Props = {
   completeness: { completed: number; total: number; percent: number };
   importInput: RefObject<HTMLInputElement | null>;
   onChange: (section: ProfileSection, field: string, value: string) => void;
+  onRecordsChange: (kind: RecordKind, rows: ProfileRecord[]) => void;
+  onParsedProfile: (profile: ApplicationProfile) => void;
   onSave: () => void;
   onExport: () => void;
   onImport: (event: ChangeEvent<HTMLInputElement>) => void;
@@ -18,7 +23,7 @@ type Props = {
 
 const options = (items: string[]) => items.map((item) => <option key={item}>{item}</option>);
 
-export function ProfileVault({ profile, ready, notice, completeness, importInput, onChange, onSave, onExport, onImport, resume, onResume }: Props) {
+export function ProfileVault({ profile, ready, notice, completeness, importInput, onChange, onRecordsChange, onParsedProfile, onSave, onExport, onImport, resume, onResume }: Props) {
   const resumeInput = useRef<HTMLInputElement>(null);
   const field = (section: ProfileSection, name: string) => ({
     value: (profile[section] as Record<string, string>)[name],
@@ -37,6 +42,8 @@ export function ProfileVault({ profile, ready, notice, completeness, importInput
     <div className="profile-form-wrap">
       <div className="profile-toolbar"><div><strong>我的标准网申资料</strong><small>{profile.updatedAt ? `上次保存 ${new Date(profile.updatedAt).toLocaleString('zh-CN')}` : '尚未保存'}</small></div><div><button onClick={() => importInput.current?.click()}>导入资料</button><button onClick={onExport}>导出备份</button></div><input ref={importInput} type="file" accept="application/json" hidden onChange={onImport} /></div>
 
+      <div className="resume-upload"><button type="button" className="record-add" onClick={() => resumeInput.current?.click()}>{resume ? `更换简历：${resume.name}` : '上传简历 PDF 并识别'}</button><p className="record-hint">PDF 最大10MB，资料草稿核对后才写入。</p></div>
+      {ready && <ResumeReview profile={profile} resume={resume} onApply={onParsedProfile} />}
       <details open><summary><span>01</span>个人与证件信息 <small>高频必填</small></summary><div className="profile-fields">
         <label><span>姓名 *</span><input {...field('personal', 'name')} /></label>
         <label><span>性别 *</span><select {...field('personal', 'gender')}><option value="">请选择</option>{options(['女', '男'])}</select></label>
@@ -61,20 +68,13 @@ export function ProfileVault({ profile, ready, notice, completeness, importInput
         <label><span>紧急联系电话</span><input inputMode="tel" {...field('contact', 'emergencyPhone')} /></label>
       </div></details>
 
-      <details><summary><span>03</span>教育信息 <small>校招必备</small></summary><div className="profile-fields">
-        <label><span>学校 *</span><input {...field('education', 'school')} /></label>
-        <label><span>学院</span><input {...field('education', 'college')} /></label>
-        <label><span>专业 *</span><input {...field('education', 'major')} /></label>
-        <label><span>最高学历 *</span><select {...field('education', 'educationLevel')}><option value="">请选择</option>{options(['本科', '硕士', '博士', '专科'])}</select></label>
-        <label><span>学位</span><select {...field('education', 'degree')}><option value="">请选择</option>{options(['学士', '硕士', '博士', '无'])}</select></label>
-        <label><span>学习形式 *</span><select {...field('education', 'studyType')}>{options(['全日制', '非全日制'])}</select></label>
-        <label><span>入学时间</span><input type="month" {...field('education', 'enrollmentDate')} /></label>
-        <label><span>毕业时间 *</span><input type="month" {...field('education', 'graduationDate')} /></label>
-        <label><span>GPA</span><input {...field('education', 'gpa')} /></label>
-        <label><span>专业排名</span><input {...field('education', 'ranking')} placeholder="例如：前 15%" /></label>
+      <ProfileRecordEditor records={profile} onChange={onRecordsChange} />
+      <details><summary><span>09</span>自我介绍 <small>简历未涉及时补充</small></summary><div className="profile-fields">
+        <label className="record-wide"><span>自我评价</span><textarea rows={4} value={profile.introduction.selfEvaluation} onChange={e => onChange('introduction', 'selfEvaluation', e.target.value)} /></label>
+        <label className="record-wide"><span>自我描述</span><textarea rows={4} value={profile.introduction.selfDescription} onChange={e => onChange('introduction', 'selfDescription', e.target.value)} /></label>
       </div></details>
 
-      <details><summary><span>04</span>求职偏好与附件 <small>用于字段预填</small></summary><div className="profile-fields">
+      <details><summary><span>10</span>求职偏好与附件 <small>用于字段预填</small></summary><div className="profile-fields">
         <label><span>毕业届别 *</span><input {...field('preference', 'graduationYear')} /></label>
         <label><span>目标岗位 *</span><input {...field('preference', 'targetRoles')} placeholder="前端开发、全栈开发" /></label>
         <label><span>意向工作城市</span><input {...field('preference', 'preferredCities')} placeholder="多个城市用顿号分隔" /></label>

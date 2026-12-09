@@ -5,6 +5,8 @@
 /browser-worker/.runtime/
 __pycache__/
 *.pyc
+*.tsbuildinfo
+/public/pdf.worker.min.mjs
 /.runtime/
 /.pnp
 .pnp.*

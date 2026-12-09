@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 2,
+  "personal": { "name": "测试求职者乙（虚构）", "gender": "男", "birthDate": "2002-08-20", "nationality": "中国", "ethnicity": "汉族", "politicalStatus": "群众" },
+  "contact": { "phone": "", "email": "applicant-b@example.com", "currentCity": "杭州" },
+  "education": { "school": "浙江大学", "major": "计算机技术", "educationLevel": "硕士", "degree": "硕士", "studyType": "全日制", "enrollmentDate": "2025-09", "graduationDate": "2027-06" },
+  "educations": [
+    { "school": "浙江大学", "major": "计算机技术", "educationLevel": "硕士", "degree": "硕士", "studyType": "全日制", "enrollmentDate": "2025-09", "graduationDate": "2027-06", "gpa": "3.60", "ranking": "前20%" },
+    { "school": "广州大学", "major": "软件工程", "educationLevel": "本科", "degree": "学士", "studyType": "全日制", "enrollmentDate": "2021-09", "graduationDate": "2025-06", "gpa": "3.50", "ranking": "前30%" }
+  ],
+  "internships": [
+    { "company": "示例软件实验室（虚构）", "role": "项目助理", "department": "产品研发部", "startDate": "2026-07", "endDate": "2026-09", "description": "虚构测试经历：维护项目计划，整理需求与会议记录，跟踪问题关闭进度。" }
+  ],
+  "projects": [
+    { "name": "校园活动管理系统（测试项目）", "role": "项目负责人", "startDate": "2026-03", "endDate": "2026-06", "technologies": "TypeScript、React、Python", "description": "虚构项目：设计活动报名、审核和通知功能。", "achievements": "虚构成果：拆分需求、协调任务并组织回归测试。", "url": "https://example.com/demo-project" }
+  ],
+  "awards": [
+    { "name": "示例创新奖（虚构）", "level": "校级", "issuer": "示例学院", "date": "2026-05", "description": "插件测试用虚构奖项，不代表真实荣誉。" },
+    { "name": "示例项目协作奖（虚构）", "level": "院级", "issuer": "示例项目组", "date": "2025-12", "description": "用于检查第二段奖项是否独立绑定。" }
+  ],
+  "competitions": [
+    { "name": "示例开发挑战赛（虚构）", "level": "校级", "role": "队长", "startDate": "2026-04", "endDate": "2026-05", "result": "完成测试赛题", "description": "虚构竞赛经历：负责进度协调、功能开发和展示。" }
+  ],
+  "certificates": [
+    { "name": "示例软件测试培训证明（虚构）", "issuer": "示例培训中心", "date": "2026-06", "description": "仅用于检查证书字段。" }
+  ],
+  "preference": { "targetRoles": "项目管理", "preferredCities": "宁波", "expectedSalary": "面议" },
+  "introduction": { "selfEvaluation": "虚构测试资料：有较好的学习能力、沟通习惯和任务管理意识。", "selfDescription": "这是一份覆盖多段经历的虚构测试资料，请勿作为真实申请提交。" }
+}

@@ -9,11 +9,18 @@ from uuid import uuid4
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import RedirectResponse
-from playwright.async_api import BrowserContext, Frame, Page, Playwright, TimeoutError as PlaywrightTimeoutError, async_playwright
+from fastapi.responses import RedirectResponse, Response
+from playwright.async_api import BrowserContext, Frame, Page, Playwright, Error as PlaywrightError, TimeoutError as PlaywrightTimeoutError, async_playwright
 from pydantic import BaseModel, Field, HttpUrl
+from .controls import fill_profile_controls
+from .platforms import detect_platform
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
+class PauseRequested(asyncio.CancelledError):
+    pass
+
+class LoginRequired(Exception):
+    pass
 RUNTIME_DIR = PROJECT_ROOT / ".runtime"
 LOGIN_LABELS = ("登录", "登录/注册", "注册/登录", "立即登录", "账号登录", "手机号登录", "扫码登录")
 
@@ -27,10 +34,15 @@ class JobTarget(BaseModel):
 class StartApplication(BaseModel):
     job: JobTarget
     profile: dict[str, Any]
+    open_only: bool = False
 
 
 class ResumeApplication(BaseModel):
     profile: dict[str, Any]
+
+class MappingPlan(BaseModel):
+    token: str
+    mappings: list[dict[str, str]]
 
 
 class ApplicationView(BaseModel):
@@ -43,6 +55,11 @@ class ApplicationView(BaseModel):
     result: str | None = None
     resume_name: str | None = None
     resume_ready: bool = False
+    field_results: list[dict[str, str]] = Field(default_factory=list)
+    platform: dict[str, Any] = Field(default_factory=dict)
+    current_url: str = ""
+    company: str = ""
+    role: str = ""
 
 
 @dataclass
@@ -61,6 +78,12 @@ class ApplicationRun:
     page: Page | None = None
     resume_path: Path | None = None
     resume_name: str | None = None
+    field_results: list[dict[str, str]] = field(default_factory=list)
+    platform: dict[str, Any] = field(default_factory=dict)
+    pause_requested: bool = False
+    mapping_snapshot: dict[str, Any] | None = None
+    mapping_targets: dict[str, Any] = field(default_factory=dict)
+    mapping_busy: bool = False
 
     def update(self, *, status: str | None = None, message: str | None = None, step: int | None = None) -> None:
         if status is not None:
@@ -76,6 +99,10 @@ class ApplicationRun:
             id=self.id, status=self.status, message=self.message, step=self.step,
             created_at=self.created_at, updated_at=self.updated_at, result=self.result,
             resume_name=self.resume_name,
+            field_results=self.field_results,
+            platform=self.platform,
+            current_url=self.page.url if self.page and not self.page.is_closed() else str(self.request.job.official_url),
+            company=self.request.job.company, role=self.request.job.role,
             resume_ready=self.resume_path is not None and self.resume_path.exists(),
         )
 
@@ -93,7 +120,7 @@ SUPPORTED_HOSTS = {
     "recruit.sinovatio.com": "中新赛克招聘",
     "app.mokahr.com": "Moka 招聘系统",
 }
-APPLY_TEXT = re.compile(r"^\s*(申请职位|申请岗位|立即申请|投递简历|立即投递|我要应聘|填写应聘单)\s*$")
+APPLY_TEXT = re.compile(r"^\s*(申请职位|申请岗位|立即申请|投递简历|立即投递|我要投递|我要应聘|填写应聘单)\s*$")
 
 
 def profile_value(profile: dict[str, Any], section: str, field_name: str) -> str:
@@ -129,10 +156,20 @@ async def upload_resume_file(page: Page, resume_path: Path) -> bool:
 
 async def fill_and_upload(run: ApplicationRun) -> tuple[int, list[str], str]:
     assert run.page is not None
-    filled, missing = await fill_known_fields(run.page, run.request.profile)
-    resume_status = "未提供基础简历"
-    if run.resume_path and run.resume_path.exists():
-        resume_status = "基础简历已上传" if await upload_resume_file(run.page, run.resume_path) else "未找到简历上传入口"
+    run.platform = await detect_platform(run.page)
+    for frame in run.page.frames:
+        for marker in await frame.get_by_text('请先登录', exact=True).all():
+            if await marker.is_visible(): raise LoginRequired()
+        for dialog in await frame.get_by_role('dialog').all():
+            if await dialog.is_visible() and re.search('验证码|密码登录|手机号登录|扫码登录', await dialog.inner_text()): raise LoginRequired()
+    async def checkpoint(partial):
+        run.field_results = [item.as_dict() for item in partial]
+        if run.pause_requested: raise PauseRequested()
+    report = await fill_profile_controls(run.page, run.request.profile, checkpoint=checkpoint)
+    run.field_results = [item.as_dict() for item in report]
+    filled = sum(item.status == 'filled' for item in report)
+    missing = [f'{item.label}（{item.reason}）' for item in report if item.status not in ('filled', 'same', 'preserved')]
+    resume_status = "附件待单独确认上传" if run.resume_path else "未提供基础简历"
     return filled, missing, resume_status
 
 
@@ -313,8 +350,7 @@ async def trigger_login(page: Page) -> tuple[Page, bool]:
 async def review_current_form(run: ApplicationRun, message: str) -> None:
     assert run.page is not None
     filled, missing, resume_status = await fill_and_upload(run)
-    filled += await fill_known_options(run.page, run.request.profile)
-    run.result = f"已填写 {filled} 个基础字段；{resume_status}；资料库缺少：{', '.join(missing) if missing else '无'}。"
+    run.result = f"已填写 {filled} 个基础字段；{resume_status}；需处理字段：{', '.join(missing) if missing else '无'}。"
     run.update(status="review", step=3, message=message)
 
 
@@ -399,7 +435,7 @@ async def prepare_sinovatio(run: ApplicationRun) -> None:
         return
 
     filled, missing, resume_status = await fill_and_upload(run)
-    run.result = f"已填写 {filled} 个基础字段；{resume_status}；资料库缺少：{', '.join(missing) if missing else '无'}。"
+    run.result = f"已填写 {filled} 个基础字段；{resume_status}；需处理字段：{', '.join(missing) if missing else '无'}。"
     run.update(status="review", step=3, message="自动填写已结束，请在 Harness 浏览器中检查；最终提交由你完成")
 
 
@@ -437,8 +473,7 @@ async def prepare_moka(run: ApplicationRun) -> None:
 
     run.update(status="running", step=2, message="已进入 Moka 申请表，正在智能填写")
     filled, missing, resume_status = await fill_and_upload(run)
-    filled += await fill_known_options(page, run.request.profile)
-    run.result = f"已填写 {filled} 个基础字段；{resume_status}；资料库缺少：{', '.join(missing) if missing else '无'}。"
+    run.result = f"已填写 {filled} 个基础字段；{resume_status}；需处理字段：{', '.join(missing) if missing else '无'}。"
     run.update(status="review", step=3, message="Moka 自动填写已结束，请检查未映射字段；最终提交由你完成")
 
 
@@ -451,6 +486,8 @@ async def resume_page(run: ApplicationRun) -> Page:
         if target.hostname == original.hostname:
             if target.hostname == "app.mokahr.com":
                 return target.path.rstrip('/') == original.path.rstrip('/')
+            if target.hostname == "wecruit.hotjob.cn":
+                return target.path.split('/')[1:2] == original.path.split('/')[1:2]
             return True
         return (original.hostname == "campus.fulltruckalliance.com"
                 and target.hostname == "app.mokahr.com"
@@ -479,6 +516,15 @@ async def execute(run: ApplicationRun, *, resume: bool = False) -> None:
             run.playwright = await async_playwright().start()
             run.context = await run.playwright.chromium.launch_persistent_context(str(profile_dir), headless=False)
             run.page = run.context.pages[0] if run.context.pages else await run.context.new_page()
+
+        if run.request.open_only and not resume:
+            await run.page.goto(str(run.request.job.official_url), wait_until='domcontentloaded')
+            await run.page.wait_for_timeout(1500)
+            entry = await generic_apply_button(run.page)
+            if entry is not None:
+                run.page = await click_entry_and_follow(run.page, entry)
+            run.update(status='waiting_user', step=1, message='已打开实际岗位，尚未发送个人资料。请在此浏览器中完成登录，再回到工作台点击继续填写并确认资料用途。')
+            return
 
         if resume:
             run.page = await resume_page(run)
@@ -511,12 +557,20 @@ async def execute(run: ApplicationRun, *, resume: bool = False) -> None:
             await prepare_sinovatio(run)
         else:
             await prepare_generic(run)
+    except PauseRequested:
+        run.update(status="waiting_user", message="填写已暂停，页面和已填结果保留；可检查后点击继续填写")
+    except LoginRequired:
+        run.update(status="waiting_user", message="检测到登录弹窗，已停止填写；请完成登录后继续")
     except asyncio.CancelledError:
         run.update(status="closed", message="任务已关闭")
         raise
     except Exception as exc:
-        run.result = str(exc)
-        run.update(status="failed", message="Browser Harness 执行失败")
+        if run.page and run.page.is_closed():
+            run.result = None
+            run.update(status="failed", message="招聘页面或浏览器已关闭，请重新启动填写任务")
+        else:
+            run.result = str(exc)
+            run.update(status="failed", message="Browser Harness 执行失败")
 
 
 @app.get("/health")
@@ -577,14 +631,98 @@ async def resume_application(run_id: str, payload: ResumeApplication | None = No
     run = runs.get(run_id)
     if not run:
         raise HTTPException(status_code=404, detail="任务不存在")
-    if run.task and not run.task.done():
+    if run.mapping_busy or (run.task and not run.task.done()):
         raise HTTPException(status_code=409, detail="任务仍在运行")
     if payload is not None:
         run.request.profile = payload.profile
     run.result = None
+    run.pause_requested = False
+    run.mapping_snapshot = None
+    run.mapping_targets = {}
     run.update(status="running", message="正在检查你登录后打开的岗位页面")
     run.task = asyncio.create_task(execute(run, resume=True))
     return run.view()
+
+
+@app.post("/applications/{run_id}/pause", response_model=ApplicationView)
+async def pause_application(run_id: str) -> ApplicationView:
+    run = runs.get(run_id)
+    if not run:
+        raise HTTPException(status_code=404, detail="任务不存在")
+    if run.status != 'running':
+        raise HTTPException(status_code=409, detail="只有运行中的任务可以暂停")
+    run.pause_requested = True
+    run.update(message="已请求暂停，将在当前控件操作完成后停止；浏览器保持打开")
+    return run.view()
+
+
+@app.post("/applications/{run_id}/mapping-scan")
+async def mapping_scan(run_id: str):
+    from .mapping import scan
+    run = runs.get(run_id)
+    if not run or not run.page: raise HTTPException(404, '任务页面不存在')
+    if run.page.is_closed(): browser_operation_error(run)
+    if run.mapping_busy or run.status not in ('review', 'waiting_user', 'ready') or (run.task and not run.task.done()): raise HTTPException(409, '请等待任务结束或暂停后扫描')
+    run.mapping_busy = True
+    try:
+        snapshot, targets = await scan(run.page, run.request.profile)
+        run.mapping_snapshot, run.mapping_targets = snapshot, targets
+        return snapshot
+    except LoginRequired:
+        raise HTTPException(409, '请先完成登录')
+    except PlaywrightError:
+        browser_operation_error(run)
+    finally:
+        run.mapping_busy = False
+
+
+@app.post("/applications/{run_id}/corrections")
+async def read_corrections(run_id: str):
+    from .mapping import scan, SOURCES
+    run = runs.get(run_id)
+    if not run or not run.page: raise HTTPException(404, '任务页面不存在')
+    if run.page.is_closed(): browser_operation_error(run)
+    if run.mapping_busy or run.status not in ('review', 'waiting_user', 'ready') or (run.task and not run.task.done()):
+        raise HTTPException(409, '请在填写结束或暂停后读取修改')
+    run.mapping_busy = True
+    try:
+        snapshot, _ = await scan(run.page, run.request.profile, include_existing=True)
+        return {'url':snapshot['url'], 'fields':[f for f in snapshot['fields'] if f['value']],
+                'sources':[{'path':p,'label':label} for p,label in SOURCES.items()]}
+    except LoginRequired:
+        raise HTTPException(409, '请先完成登录')
+    except PlaywrightError:
+        browser_operation_error(run)
+    finally:
+        run.mapping_busy = False
+
+
+@app.post("/applications/{run_id}/mapping-apply")
+async def mapping_apply(run_id: str, plan: MappingPlan):
+    from .mapping import apply_snapshot, scan
+    run = runs.get(run_id)
+    if not run or not run.page: raise HTTPException(404, '任务页面不存在')
+    if run.page.is_closed(): browser_operation_error(run)
+    snapshot = run.mapping_snapshot
+    if run.mapping_busy or run.status not in ('review','waiting_user','ready') or not snapshot or snapshot['token'] != plan.token: raise HTTPException(409, '扫描已失效，请重新扫描')
+    run.mapping_busy = True
+    run.mapping_snapshot = None
+    try:
+        # Rescan rejects stale structure and any newly appeared login wall.
+        fresh, _ = await scan(run.page, run.request.profile)
+        if fresh['fingerprint'] != snapshot['fingerprint'] or fresh['sources'] != snapshot['sources']: raise ValueError('表单结构或资料变化，请重新扫描')
+        results = await apply_snapshot(run.page, run.request.profile, snapshot, run.mapping_targets, plan.mappings)
+        if run.status == 'closed': raise HTTPException(409, '任务已关闭')
+        run.field_results.extend({k:v for k,v in r.items() if k in ('label','status','reason')} for r in results)
+        run.update(status='review', message='所选映射已执行，请核对逐字段结果；最终提交由你完成')
+        return {'results':results, 'run':run.view()}
+    except (ValueError, LoginRequired):
+        raise HTTPException(409, '页面或映射已变化，请重新扫描并核对')
+    except PlaywrightError:
+        browser_operation_error(run)
+    finally:
+        run.mapping_busy = False
+        run.mapping_targets = {}
 
 
 @app.get("/applications/{run_id}", response_model=ApplicationView)
@@ -592,7 +730,27 @@ async def get_application(run_id: str) -> ApplicationView:
     run = runs.get(run_id)
     if not run:
         raise HTTPException(status_code=404, detail="任务不存在")
+    if run.page and run.page.is_closed() and run.status not in ('closed', 'failed'):
+        run.update(status='failed', message='招聘页面或浏览器已关闭，请重新启动填写任务')
     return run.view()
+
+
+def browser_operation_error(run: ApplicationRun) -> None:
+    if run.page is None or run.page.is_closed():
+        run.update(status='failed', message='招聘页面或浏览器已关闭，请重新启动填写任务')
+        raise HTTPException(409, run.message)
+    raise HTTPException(409, '页面正在跳转或控件已变化，请等待页面稳定后重新扫描')
+
+
+@app.get("/applications/{run_id}/preview")
+async def application_preview(run_id: str):
+    run = runs.get(run_id)
+    if not run or not run.page or run.page.is_closed(): raise HTTPException(404, '浏览器页面不存在')
+    try:
+        picture = await run.page.screenshot(type='jpeg', quality=70, timeout=5000)
+        return Response(picture, media_type='image/jpeg', headers={'Cache-Control':'no-store'})
+    except PlaywrightError:
+        browser_operation_error(run)
 
 
 async def close_run(run: ApplicationRun) -> None:

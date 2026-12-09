@@ -1,0 +1,10 @@
+{
+  "manifest_version": 3,
+  "name": "job-radar · 网申填写",
+  "description": "导入本地资料，在当前申请表中填写并逐字段检查。不会上传附件或提交申请。",
+  "version": "0.2.2",
+  "permissions": ["activeTab", "scripting", "storage"],
+  "background": { "service_worker": "background.js", "type": "module" },
+  "action": { "default_title": "job-radar · 填写当前申请表", "default_popup": "popup.html" },
+  "content_security_policy": { "extension_pages": "script-src 'self'; object-src 'none'" }
+}

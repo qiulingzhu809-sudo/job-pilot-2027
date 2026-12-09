@@ -1,11 +1,14 @@
 {
-  "name": "sites-project",
+  "name": "job-radar",
   "version": "0.1.0",
   "private": true,
   "engines": {
     "node": ">=22.13.0"
   },
   "scripts": {
+    "prepare:pdf": "node scripts/prepare-pdf.mjs",
+    "predev": "npm run prepare:pdf",
+    "prebuild": "npm run prepare:pdf",
     "setup": "node scripts/setup-local.mjs",
     "browser:harness": "UV_CACHE_DIR=browser-worker/.runtime/uv-cache uv run --project browser-worker uvicorn job_pilot_browser.main:app --host 127.0.0.1 --port 8765",
     "dev:all": "node scripts/start-local.mjs",
@@ -18,10 +21,11 @@
     "db:generate": "drizzle-kit generate"
   },
   "dependencies": {
+    "drizzle-orm": "0.45.2",
     "next": "16.2.6",
+    "pdfjs-dist": "^5.4.449",
     "react": "19.2.6",
-    "react-dom": "19.2.6",
-    "drizzle-orm": "0.45.2"
+    "react-dom": "19.2.6"
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "1.37.1",
@@ -33,6 +37,7 @@
     "@types/react-dom": "19.2.3",
     "@vitejs/plugin-react": "6.0.2",
     "@vitejs/plugin-rsc": "0.5.26",
+    "drizzle-kit": "0.31.10",
     "eslint": "9.39.4",
     "eslint-config-next": "16.2.6",
     "react-server-dom-webpack": "19.2.6",
@@ -40,8 +45,7 @@
     "typescript": "5.9.3",
     "vinext": "1.0.0-beta.3",
     "vite": "8.0.13",
-    "wrangler": "4.92.0",
-    "drizzle-kit": "0.31.10"
+    "wrangler": "4.92.0"
   },
   "type": "module"
 }

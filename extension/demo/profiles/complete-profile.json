@@ -1,0 +1,182 @@
+{
+  "schemaVersion": 2,
+  "personal": {
+    "name": "林知行（虚构测试）",
+    "gender": "男",
+    "birthDate": "2002-08-20",
+    "nationality": "中国",
+    "nativePlace": "广东省广州市",
+    "ethnicity": "汉族",
+    "politicalStatus": "群众"
+  },
+  "contact": {
+    "phone": "00000000000",
+    "email": "test-applicant@example.com",
+    "currentCity": "杭州"
+  },
+  "education": {
+    "school": "浙江大学",
+    "major": "计算机技术",
+    "educationLevel": "硕士",
+    "degree": "硕士",
+    "studyType": "全日制",
+    "enrollmentDate": "2025-09",
+    "graduationDate": "2027-06",
+    "gpa": "3.60",
+    "ranking": "前20%",
+    "college": "计算机科学与技术学院"
+  },
+  "educations": [
+    {
+      "school": "浙江大学",
+      "major": "计算机技术",
+      "educationLevel": "硕士",
+      "degree": "硕士",
+      "studyType": "全日制",
+      "enrollmentDate": "2025-09",
+      "graduationDate": "2027-06",
+      "gpa": "3.60",
+      "ranking": "前20%",
+      "college": "计算机科学与技术学院"
+    },
+    {
+      "school": "广州大学",
+      "major": "软件工程",
+      "educationLevel": "本科",
+      "degree": "学士",
+      "studyType": "全日制",
+      "enrollmentDate": "2021-09",
+      "graduationDate": "2025-06",
+      "gpa": "3.50",
+      "ranking": "前30%",
+      "college": "计算机科学与网络工程学院"
+    }
+  ],
+  "internships": [
+    {
+      "company": "示例云端科技有限公司（虚构）",
+      "role": "前端开发实习生",
+      "department": "平台研发部",
+      "startDate": "2026-07",
+      "endDate": "2026-09",
+      "description": "虚构经历：使用 React 和 TypeScript 开发内部管理页面，完成表单校验、权限控制和列表筛选；与后端联调接口，补充自动化测试和使用文档。"
+    },
+    {
+      "company": "示例数据技术有限公司（虚构）",
+      "role": "软件开发实习生",
+      "department": "数据产品部",
+      "startDate": "2025-07",
+      "endDate": "2025-09",
+      "description": "虚构经历：使用 Python 编写数据清洗脚本，处理重复记录和缺失字段；参与数据看板开发，整理接口说明并跟踪缺陷修复。"
+    },
+    {
+      "company": "示例校园信息中心（虚构）",
+      "role": "研发助理",
+      "department": "信息服务部",
+      "startDate": "2024-07",
+      "endDate": "2024-08",
+      "description": "虚构经历：维护校园服务网站，修复移动端布局和表单交互问题，协助整理需求、测试用例和发布检查清单。"
+    }
+  ],
+  "projects": [
+    {
+      "name": "求职资料自动填写工具（虚构项目）",
+      "role": "项目负责人",
+      "startDate": "2026-03",
+      "endDate": "2026-06",
+      "technologies": "TypeScript、Chrome Extension、Playwright",
+      "description": "虚构项目：设计 JSON 资料导入、字段匹配、当前页面填写和逐字段回读功能。",
+      "achievements": "虚构成果：完成资料校验与填写结果报告，编写覆盖文本、下拉和日期控件的测试用例。",
+      "url": "https://example.com/projects/autofill-demo"
+    },
+    {
+      "name": "校园活动报名平台（虚构项目）",
+      "role": "前端开发",
+      "startDate": "2025-10",
+      "endDate": "2026-01",
+      "technologies": "React、TypeScript、Node.js、SQLite",
+      "description": "虚构项目：实现活动发布、搜索、报名审核及签到记录管理。",
+      "achievements": "虚构成果：负责报名表单与管理端页面，完善校验、错误提示和移动端适配。",
+      "url": "https://example.com/projects/campus-demo"
+    },
+    {
+      "name": "招聘信息整理看板（虚构项目）",
+      "role": "全栈开发",
+      "startDate": "2025-03",
+      "endDate": "2025-06",
+      "technologies": "Python、FastAPI、React",
+      "description": "虚构项目：对测试岗位数据进行去重、城市分类、岗位分类和截止日期整理。",
+      "achievements": "虚构成果：实现增量导入、筛选和过期提示，并为数据转换流程添加测试。",
+      "url": "https://example.com/projects/jobs-demo"
+    }
+  ],
+  "awards": [
+    {
+      "name": "示例优秀学生奖学金（虚构）",
+      "level": "校级",
+      "issuer": "示例大学学生工作处（虚构）",
+      "date": "2026-10",
+      "description": "虚构奖项：用于测试第一段获奖信息。"
+    },
+    {
+      "name": "示例科技创新奖（虚构）",
+      "level": "院级",
+      "issuer": "示例计算机学院（虚构）",
+      "date": "2026-05",
+      "description": "虚构奖项：用于测试创新类荣誉字段。"
+    },
+    {
+      "name": "示例优秀学生干部（虚构）",
+      "level": "校级",
+      "issuer": "示例大学团委（虚构）",
+      "date": "2025-05",
+      "description": "虚构荣誉：用于测试第三段获奖信息。"
+    }
+  ],
+  "competitions": [
+    {
+      "name": "示例软件设计竞赛（虚构）",
+      "level": "省级",
+      "role": "队长",
+      "startDate": "2026-03",
+      "endDate": "2026-05",
+      "result": "二等奖（虚构）",
+      "description": "虚构竞赛：负责需求分析、任务分工、前端实现和演示答辩。"
+    },
+    {
+      "name": "示例数据应用挑战赛（虚构）",
+      "level": "校级",
+      "role": "核心成员",
+      "startDate": "2025-10",
+      "endDate": "2025-12",
+      "result": "三等奖（虚构）",
+      "description": "虚构竞赛：负责测试数据清洗、统计分析和可视化展示。"
+    }
+  ],
+  "certificates": [
+    {
+      "name": "示例软件开发培训证书（虚构）",
+      "issuer": "示例培训中心（虚构）",
+      "date": "2026-06",
+      "expiryDate": "2029-06",
+      "description": "虚构证书：仅测试证书名称、机构、日期和有效期字段。"
+    },
+    {
+      "name": "示例英语能力证明（虚构）",
+      "issuer": "示例语言中心（虚构）",
+      "date": "2025-06",
+      "expiryDate": "2028-06",
+      "description": "虚构证书：仅用于第二段证书填写测试，不代表真实英语成绩。"
+    }
+  ],
+  "preference": {
+    "targetRoles": "前端开发工程师",
+    "preferredCities": "杭州",
+    "earliestStartDate": "2027-07-01",
+    "expectedSalary": "15000"
+  },
+  "introduction": {
+    "selfEvaluation": "虚构测试资料：具备 TypeScript、React 和 Python 开发基础，能够独立拆解需求、实现功能并进行回归测试；重视沟通协作和文档记录。",
+    "selfDescription": "仅供插件填写测试的虚构求职者。以下学校、经历、成绩和奖项均为编造示例，不代表真实资格，请替换为本人信息后再用于正式申请。"
+  }
+}

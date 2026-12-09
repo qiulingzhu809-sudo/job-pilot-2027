@@ -3,9 +3,11 @@
 import { ChangeEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { ApplicationProfile, applicationProfileStorageKey, emptyApplicationProfile, importApplicationProfile, loadApplicationProfile, profileCompleteness, ProfileSection, saveApplicationProfile } from './application-profile';
 import { prepareAgentHandoff } from './agent-handoff';
-import { ApplicationRun, closeApplication, readApplication, resumeApplication, startApplication, uploadApplicationResume } from './application-runner';
+import { ApplicationRun, closeApplication, pauseApplication, readApplication, resumeApplication, startApplication, uploadApplicationResume } from './application-runner';
 import { ProfileVault } from './profile-vault';
 import { FeedFreshness } from './feed-freshness';
+import { ApplicationFieldReport } from './application-field-report';
+import { ProfileRecord, RecordKind } from './profile-records';
 import { loadResumeFile, loadResumeMetadata, ResumeMetadata, saveResumeFile } from './resume-vault';
 
 type Job = {
@@ -42,6 +44,7 @@ export default function Home() {
   const [query, setQuery] = useState('');
   const [base, setBase] = useState('全部 Base');
   const [track, setTrack] = useState('全部方向');
+  const [industry, setIndustry] = useState('全部行业');
   const [view, setView] = useState<'all' | 'high' | 'fresh' | 'active'>('all');
   const [selectedId, setSelectedId] = useState('');
   const [progress, setProgress] = useState<Record<string, string>>({});
@@ -75,6 +78,7 @@ export default function Home() {
     ])
       .then(([jobRows, progressRows]) => {
         setJobs(jobRows);
+        setSelectedId(current => current || jobRows[0]?.id || '');
         setProgress(Object.fromEntries(progressRows.map((row) => [row.jobKey, row.status])));
       })
       .catch(() => setLoadError(true))
@@ -95,18 +99,22 @@ export default function Home() {
       setProfileNotice('已同步另一个工作台标签页保存的资料');
     };
     window.addEventListener('storage', syncProfile);
-    return () => window.removeEventListener('storage', syncProfile);
+    const syncCorrection = () => {setProfile(loadApplicationProfile());setProfileNotice('已同步网页中确认保存的修正资料');};
+    window.addEventListener('job-pilot-profile-updated', syncCorrection);
+    return () => {window.removeEventListener('storage', syncProfile);window.removeEventListener('job-pilot-profile-updated', syncCorrection);};
   }, []);
 
+  const applicationId=applicationRun?.id;
+  const applicationStatus=applicationRun?.status;
   useEffect(() => {
-    if (!applicationRun || !['queued', 'running', 'waiting_user'].includes(applicationRun.status)) return;
+    if (!applicationId || applicationStatus==='closed' || applicationStatus==='failed') return;
     const timer = window.setInterval(() => {
-      readApplication(applicationRun.id)
-        .then(setApplicationRun)
+      readApplication(applicationId)
+        .then(next=>setApplicationRun(current=>JSON.stringify(current)===JSON.stringify(next)?current:next))
         .catch((error) => setApplicationError(error instanceof Error ? error.message : '无法读取网申任务'));
     }, 1200);
     return () => window.clearInterval(timer);
-  }, [applicationRun]);
+  }, [applicationId,applicationStatus]);
 
   const profileStatus = useMemo(() => profileCompleteness(profile), [profile]);
 
@@ -121,6 +129,13 @@ export default function Home() {
   function persistProfile() {
     setProfile(saveApplicationProfile(profile));
     setProfileNotice('资料已保存在当前浏览器，不会写入 Git');
+  }
+
+  function updateRecords(kind: RecordKind, rows: ProfileRecord[]) {
+    setProfile(current => saveApplicationProfile({ ...current, [kind]: rows,
+      ...(kind === 'educations' ? { education: { ...emptyApplicationProfile.education, ...rows[0] } } : {}),
+    }));
+    setProfileNotice('经历已自动保存在当前浏览器');
   }
 
   function exportProfile() {
@@ -173,11 +188,12 @@ export default function Home() {
       (view === 'active' && activeStatuses.has(progress[job.id] ?? ''));
     return viewMatch && haystack.includes(query.toLowerCase()) &&
       (base === '全部 Base' || job.base.includes(base)) &&
-      (track === '全部方向' || job.track === track);
+      (track === '全部方向' || job.track === track) &&
+      (industry === '全部行业' || job.industry === industry);
   });
 
   function clearFilters() {
-    setView('all'); setQuery(''); setBase('全部 Base'); setTrack('全部方向');
+    setView('all'); setQuery(''); setBase('全部 Base'); setTrack('全部方向'); setIndustry('全部行业');
   }
 
   async function updateProgress(status: string) {
@@ -197,16 +213,19 @@ export default function Home() {
     setPendingApplication(selected);
   }
 
-  async function confirmApplication() {
+  async function confirmApplication(sendProfile = true) {
     if (!pendingApplication || startingApplication) return;
     setStartingApplication(true);
     setApplicationError('');
     try {
-      const savedProfile = loadApplicationProfile();
-      const savedResume = await loadResumeFile();
-      setProfile(savedProfile);
-      prepareAgentHandoff(pendingApplication, savedProfile);
-      setApplicationRun(await startApplication(pendingApplication, savedProfile, savedResume));
+      const url = new URL(pendingApplication.officialUrl);
+      if (!['http:', 'https:'].includes(url.protocol)) throw new Error('请填写有效的招聘网页地址');
+      if (!pendingApplication.role.trim()) throw new Error('请填写具体岗位名称');
+      const savedProfile = sendProfile ? loadApplicationProfile() : structuredClone(emptyApplicationProfile);
+      const savedResume = sendProfile ? await loadResumeFile() : null;
+      setSelectedId(pendingApplication.id);
+      if (sendProfile) {setProfile(savedProfile);prepareAgentHandoff(pendingApplication, savedProfile);}
+      setApplicationRun(await startApplication(pendingApplication, savedProfile, savedResume, !sendProfile));
       setPendingApplication(null);
     } catch (error) {
       setApplicationError(error instanceof Error ? error.message : '无法启动 Browser Harness');
@@ -218,7 +237,7 @@ export default function Home() {
   async function continueApplication() {
     if (!applicationRun || !selected) return;
     const confirmed = window.confirm(
-      `请确认你已经登录 ${selected.company} 招聘官网。\n\n下一步会把资料库中已填写的资料写入 ${selected.role} 的申请表，并在网站允许时上传基础简历；最终提交仍由你完成。是否开始填写？`,
+      `请确认你已经登录 ${applicationRun.company ?? selected.company} 招聘官网。\n\n下一步会把资料库中已填写的资料写入 ${applicationRun.role ?? selected.role} 的当前申请表。附件上传和最终提交由你单独确认。是否开始填写？`,
     );
     if (!confirmed) return;
     setApplicationError('');
@@ -232,7 +251,7 @@ export default function Home() {
   async function uploadResumeToCompany() {
     if (!applicationRun?.resume_ready || !applicationRun.resume_name || !selected) return;
     const confirmed = window.confirm(
-      `即将把本机资料库中的 ${applicationRun.resume_name} 上传到 ${selected.company} 招聘页面。\n\n只上传文件，不会点击最终提交。是否继续？`,
+      `即将把本机资料库中的 ${applicationRun.resume_name} 上传到 ${applicationRun.company ?? selected.company} 招聘页面。\n\n只上传文件，不会点击最终提交。是否继续？`,
     );
     if (!confirmed) return;
     setApplicationError('');
@@ -257,14 +276,18 @@ export default function Home() {
       <div style={{ background: '#fff', padding: 28, maxWidth: 520, margin: 20 }}>
         <h2>确认启动智能填写</h2>
         <p>{pendingApplication.company} · {pendingApplication.role}</p>
+        <label style={{display:'block'}}>具体岗位名称<input style={{width:'100%'}} value={pendingApplication.role} onChange={e=>setPendingApplication({...pendingApplication,role:e.target.value})} /></label>
+        <label style={{display:'block'}}>岗位详情或申请表链接<input style={{width:'100%'}} type="url" value={pendingApplication.officialUrl} onChange={e=>setPendingApplication({...pendingApplication,officialUrl:e.target.value})} /></label>
+        <p>汇总条目可能只有公司官网。请在这里改成你要填写的实际岗位链接。</p>
         <p>将打开招聘官网，并将已保存的个人、联系方式和教育资料用于填写。{resume ? `包含基础简历 ${resume.name}。` : ''}登录和验证码由你完成，最终提交仍由你确认。</p>
         {applicationError && <p role="alert">{applicationError}</p>}
-        <button className="primary" onClick={confirmApplication} disabled={startingApplication}>{startingApplication ? '正在读取资料并启动浏览器…' : '确认并打开浏览器'}</button>
+        <button className="primary" onClick={()=>confirmApplication(true)} disabled={startingApplication}>{startingApplication ? '正在读取资料并启动浏览器…' : '确认并打开浏览器'}</button>
+        <button onClick={()=>confirmApplication(false)} disabled={startingApplication}>先打开岗位，不发送个人资料</button>
         <button onClick={() => setPendingApplication(null)} disabled={startingApplication}>取消</button>
       </div>
     </div>}
     <header className="topbar">
-      <a className="brand" href="#top"><span className="brand-mark">秋</span><span>秋招雷达 <small>JOB PILOT</small></span></a>
+      <a className="brand" href="#top"><span className="brand-mark">JR</span><span>job-radar <small>JOB RADAR</small></span></a>
       <nav><a href="#profile">网申资料库</a><a href="#jobs">机会雷达</a><a href="#agent-flow">数据与网申</a><a href="#workflow">投递驾驶舱</a></nav>
       <button className="ghost" onClick={() => document.querySelector('#agent-flow')?.scrollIntoView()}>查看运行方式 <span>↘</span></button>
     </header>
@@ -278,7 +301,7 @@ export default function Home() {
       </div>
       <div className="radar-status">
         <div className="radar-visual" aria-hidden="true"><i /><i /><i /><span /></div>
-        <div className="radar-copy"><small>RADAR STATUS</small><strong>{loading ? '正在连接工作台' : loadError ? '数据服务未连接' : jobs.length ? '岗位雷达已就绪' : '等待岗位数据'}</strong><p>{jobs.length ? `正在管理 ${jobs.length} 个官网核验岗位` : '仓库不附带演示岗位，等待定时采集或外部数据导入。'}</p></div>
+        <div className="radar-copy"><small>RADAR STATUS</small><strong>{loading ? '正在连接工作台' : loadError ? '数据服务未连接' : jobs.length ? '岗位雷达已就绪' : '等待岗位数据'}</strong><p>{jobs.length ? `正在管理 ${jobs.length} 条招聘记录` : '仓库不附带演示岗位，等待定时采集或外部数据导入。'}</p></div>
       </div>
     </section>
 
@@ -290,7 +313,8 @@ export default function Home() {
       <button className={view === 'active' ? 'active' : ''} onClick={() => setView(view === 'active' ? 'all' : 'active')}><small>正在推进</small><strong>{String(metrics.active).padStart(2, '0')}</strong><span>材料到 Offer ↗</span></button>
     </section>
 
-    <ProfileVault profile={profile} ready={profileReady} notice={profileNotice} completeness={profileStatus} importInput={importInput} onChange={updateProfile} onSave={persistProfile} onExport={exportProfile} onImport={handleProfileImport} resume={resume} onResume={handleResume} />
+    <p className="note" aria-label="投递进度统计">已记录 {Object.keys(progress).length} 个岗位 · 已投递及后续 {Object.values(progress).filter(s=>['已投递','测评','面试中','Offer'].includes(s)).length} 个 · 测评 {Object.values(progress).filter(s=>s==='测评').length} 个 · 面试中 {Object.values(progress).filter(s=>s==='面试中').length} 个 · Offer {Object.values(progress).filter(s=>s==='Offer').length} 个（按手动确认的投递阶段统计）</p>
+    <ProfileVault profile={profile} ready={profileReady} notice={profileNotice} completeness={profileStatus} importInput={importInput} onChange={updateProfile} onRecordsChange={updateRecords} onParsedProfile={next => { setProfile(saveApplicationProfile(next)); setProfileNotice('已合并确认的简历字段并保存'); }} onSave={persistProfile} onExport={exportProfile} onImport={handleProfileImport} resume={resume} onResume={handleResume} />
 
     <section className="agent-flow" id="agent-flow">
       <div className="flow-copy"><p className="section-no">02 / 分层运行</p><h2>数据定时更新，<br />网申登录后再填写。</h2><p>Browser Harness 会打开目标岗位并主动触发登录入口；你只负责手机号、扫码或验证码验证，完成后回到工作台继续填写。</p><div className="flow-steps"><span><b>1</b>打开目标岗位</span><span><b>2</b>Harness 触发登录</span><span><b>3</b>用户完成验证</span><span><b>4</b>填写并人工提交</span></div></div>
@@ -299,20 +323,20 @@ export default function Home() {
 
     <section className="workspace" id="jobs">
       <div className="job-panel">
-        <div className="panel-head"><div><p className="section-no">03 / 机会雷达</p><h2>{view === 'high' ? '高匹配机会' : view === 'fresh' ? '最近核验岗位' : view === 'active' ? '正在推进的岗位' : '官网可投岗位'}</h2></div><button className="clear-filter" onClick={clearFilters}>清除筛选</button></div>
-        <div className="filters"><label className="search"><span>⌕</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="搜索公司、岗位、行业或技术栈" /></label><select value={base} onChange={(event) => setBase(event.target.value)}><option>全部 Base</option>{bases.map((item) => <option key={item}>{item}</option>)}</select><select value={track} onChange={(event) => setTrack(event.target.value)}><option>全部方向</option>{tracks.map((item) => <option key={item}>{item}</option>)}</select></div>
-        <p className="result-count">显示 {filtered.length} / {jobs.length} · 按最近核验排序</p>
-        <div className="job-list">{filtered.map((job) => <button key={job.id} className={`job-row ${selected?.id === job.id ? 'active' : ''}`} onClick={() => setSelectedId(job.id)}><span className="company-icon" style={{ background: colorFor(job.company) }}>{job.company[0]}</span><span className="job-main"><span className="job-meta"><i>{freshnessLabel(job.verifiedAt)}</i><i>{progress[job.id] ?? '关注'}</i></span><strong>{job.role}</strong><span>{job.company} · {job.companyType}</span><small>{job.industry}</small></span><span className="bases">{job.base.map((item) => <i key={item}>⌖ {item}</i>)}</span><span className="tags">{job.tags.slice(0, 2).map((tag) => <i key={tag}>{tag}</i>)}</span><span className="score-pill">{job.score.toFixed(1)}</span></button>)}
+        <div className="panel-head"><div><p className="section-no">03 / 机会雷达</p><h2>{view === 'high' ? '高匹配机会' : view === 'fresh' ? '最近核验岗位' : view === 'active' ? '正在推进的岗位' : '岗位与招聘线索'}</h2></div><button className="clear-filter" onClick={clearFilters}>清除筛选</button></div>
+        <div className="filters"><label className="search"><span>⌕</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="搜索公司、岗位、行业或技术栈" /></label><select value={base} onChange={(event) => setBase(event.target.value)}><option>全部 Base</option>{bases.map((item) => <option key={item}>{item}</option>)}</select><select value={track} onChange={(event) => setTrack(event.target.value)}><option>全部方向</option>{tracks.map((item) => <option key={item}>{item}</option>)}</select><select aria-label="行业" value={industry} onChange={e => setIndustry(e.target.value)}><option>全部行业</option>{[...new Set(jobs.map(j => j.industry))].sort().map(i => <option key={i}>{i}</option>)}</select></div>
+        <p className="result-count">匹配 {filtered.length} / {jobs.length} · 展示前 100 条，请筛选城市、方向和行业 · 按来源更新日期排序</p>
+        <div className="job-list">{filtered.slice(0, 100).map((job) => <button key={job.id} className={`job-row ${selected?.id === job.id ? 'active' : ''}`} onClick={() => setSelectedId(job.id)}><span className="company-icon" style={{ background: colorFor(job.company) }}>{job.company[0]}</span><span className="job-main"><span className="job-meta"><i>{job.tags.includes('SMA 汇总') ? `${job.verifiedAt} 来源更新 · ${job.applyStatus}` : freshnessLabel(job.verifiedAt)}</i><i>{progress[job.id] ?? '关注'}</i></span><strong>{job.role}</strong><span>{job.company} · {job.companyType}</span><small>{job.industry}</small></span><span className="bases">{job.base.map((item) => <i key={item}>⌖ {item}</i>)}</span><span className="tags">{job.tags.slice(0, 2).map((tag) => <i key={tag}>{tag}</i>)}</span><span className="score-pill">{job.score.toFixed(1)}</span></button>)}
           {!loading && !loadError && filtered.length === 0 && <div className="empty-state"><span>◎</span><strong>{jobs.length ? '当前筛选没有结果' : '这里不会预装虚构岗位'}</strong><p>{jobs.length ? '调整关键词、Base 或方向继续查看。' : '岗位由定时采集或外部数据任务写入，网页不会现场调用 Agent 搜索。'}</p><button className="secondary" onClick={jobs.length ? clearFilters : () => document.querySelector('#agent-flow')?.scrollIntoView()}>{jobs.length ? '清除筛选' : '查看运行架构'}</button></div>}
           {loading && <div className="empty-state"><span className="spinner">◌</span><strong>正在读取私人岗位库</strong></div>}
           {loadError && <div className="empty-state error"><span>!</span><strong>数据服务暂时不可用</strong><p>确认本地开发服务器和数据库迁移已经正常启动。</p></div>}
         </div>
       </div>
 
-      <aside className="action-panel" id="workflow"><p className="section-no">04 / 投递驾驶舱</p>{selected ? <><div className="selected-company"><span style={{ background: colorFor(selected.company) }}>{selected.company[0]}</span><div><small>{selected.source} · {selected.batch}</small><strong>{selected.company}</strong></div></div><h2>{selected.role}</h2><div className="evidence"><span><b>✓</b> 官方详情页</span><span><b>✓</b> {selected.duplicateCheck}</span><span><b>✓</b> {freshnessLabel(selected.verifiedAt)}</span></div><div className="fact-grid"><div><small>BASE</small><strong>{selected.base.join(' / ')}</strong></div><div><small>方向</small><strong>{selected.track}</strong></div><div><small>远程面试</small><strong>{selected.remoteInterview}</strong></div><div><small>状态</small><strong className="live">● {selected.applyStatus}</strong></div></div><p className="score-reason"><b>{selected.score.toFixed(1)}</b><span>{selected.scoreReason}</span></p>{selected.notes && <p className="warning-note">⚠ {selected.notes}</p>}<label className="progress-select"><span>我的投递阶段</span><select value={progress[selected.id] ?? '关注'} onChange={(event) => updateProgress(event.target.value)}>{progressStages.map((stage) => <option key={stage}>{stage}</option>)}</select></label><div className="steps"><p><b>1</b><span><strong>Browser Harness 打开官网</strong><small>已支持网站使用确定性适配器</small></span></p><p><b>2</b><span><strong>登录后继续填写</strong><small>未知与敏感问题留给用户</small></span></p><p><b>3</b><span><strong>停在提交前检查</strong><small>附件与最终提交保持人工确认</small></span></p></div>{(applicationRun || applicationError) && <div className={`application-run ${applicationRun?.status ?? 'failed'}`}><span>{applicationRun?.status === 'running' ? '● RUNNING' : applicationRun?.status === 'waiting_user' ? '● YOUR TURN' : applicationRun?.status === 'review' ? '● REVIEW' : applicationRun?.status === 'unsupported' ? '● CODEX' : '● NOTICE'}</span><strong>{applicationError || applicationRun?.message}</strong>{applicationRun?.result && <small>{applicationRun.result}</small>}{applicationRun?.status === 'waiting_user' && <button onClick={continueApplication}>我已登录，继续填写</button>}{applicationRun?.status === 'review' && applicationRun.resume_ready && <button onClick={uploadResumeToCompany}>确认后上传基础简历</button>}{applicationRun && !['closed', 'failed'].includes(applicationRun.status) && <button onClick={stopApplication}>关闭任务与浏览器</button>}</div>}<div className="action-buttons"><button className="primary" onClick={beginApplication} disabled={applicationRun ? ['queued', 'running'].includes(applicationRun.status) : false}>智能填写 <span>↗</span></button><a className="secondary" href={selected.officialUrl} target="_blank" rel="noreferrer">只打开官网</a></div><p className="note">资料只发送给本机 Browser Harness 和当前招聘网站。验证码、附件上传与最终提交由你完成；未知网站可切换为 Codex 接管。</p></> : <div className="empty action-empty"><span>↗</span><strong>选中岗位后继续行动</strong><p>岗位证据、匹配理由和投递阶段会集中显示在这里。</p></div>}</aside>
+      <aside className="action-panel" id="workflow"><p className="section-no">04 / 投递驾驶舱</p>{selected ? <><div className="selected-company"><span style={{ background: colorFor(selected.company) }}>{selected.company[0]}</span><div><small>{selected.source} · {selected.batch}</small><strong>{selected.company}</strong></div></div><h2>{selected.role}</h2><div className="evidence"><span>{selected.tags.includes('SMA 汇总') ? '汇总站线索 · 未核验' : '官方详情页'}</span><span><b>✓</b> {selected.duplicateCheck}</span><span><b>✓</b> {selected.tags.includes('SMA 汇总') ? `${selected.verifiedAt} 来源更新` : freshnessLabel(selected.verifiedAt)}</span></div><div className="fact-grid"><div><small>BASE</small><strong>{selected.base.join(' / ')}</strong></div><div><small>方向</small><strong>{selected.track}</strong></div><div><small>远程面试</small><strong>{selected.remoteInterview}</strong></div><div><small>状态</small><strong className="live">● {selected.applyStatus}</strong></div></div><p className="score-reason"><b>{selected.score.toFixed(1)}</b><span>{selected.scoreReason}</span></p>{selected.notes && <p className="warning-note">⚠ {selected.notes}</p>}<label className="progress-select"><span>我的投递阶段</span><select value={progress[selected.id] ?? '关注'} onChange={(event) => updateProgress(event.target.value)}>{progressStages.map((stage) => <option key={stage}>{stage}</option>)}</select></label><div className="steps"><p><b>1</b><span><strong>Browser Harness 打开官网</strong><small>已支持网站使用确定性适配器</small></span></p><p><b>2</b><span><strong>登录后继续填写</strong><small>未知与敏感问题留给用户</small></span></p><p><b>3</b><span><strong>停在提交前检查</strong><small>附件与最终提交保持人工确认</small></span></p></div>{(applicationRun || applicationError) && <div className={`application-run ${applicationRun?.status ?? 'failed'}`}><span>{applicationRun?.status === 'running' ? '● RUNNING' : applicationRun?.status === 'waiting_user' ? '● YOUR TURN' : applicationRun?.status === 'review' ? '● REVIEW' : applicationRun?.status === 'unsupported' ? '● CODEX' : '● NOTICE'}</span><strong>{applicationError || applicationRun?.message}</strong>{applicationRun?.result && <small>{applicationRun.result}</small>}{applicationRun?.status === 'waiting_user' && <button onClick={continueApplication}>继续填写</button>}{applicationRun?.status === 'review' && applicationRun.resume_ready && <button onClick={uploadResumeToCompany}>确认后上传基础简历</button>}{applicationRun && !['closed', 'failed'].includes(applicationRun.status) && <button onClick={stopApplication}>关闭任务与浏览器</button>}</div>}<ApplicationFieldReport onRun={setApplicationRun} run={applicationRun} onPause={async () => { if (!applicationRun) return; try { setApplicationRun(await pauseApplication(applicationRun.id)); } catch (e) { setApplicationError(e instanceof Error ? e.message : '暂停失败'); } }} /><div className="action-buttons"><button className="primary" onClick={beginApplication} disabled={applicationRun ? ['queued', 'running'].includes(applicationRun.status) : false}>智能填写 <span>↗</span></button><a className="secondary" href={selected.officialUrl} target="_blank" rel="noreferrer">只打开官网</a></div><p className="note">资料只发送给本机 Browser Harness 和当前招聘网站。验证码、附件上传与最终提交由你完成；未知网站可切换为 Codex 接管。</p></> : <div className="empty action-empty"><span>↗</span><strong>选中岗位后继续行动</strong><p>岗位证据、匹配理由和投递阶段会集中显示在这里。</p></div>}</aside>
     </section>
 
     <section className="trust-strip"><p className="section-no">05 / 为什么不是一次聊天</p><div><strong>持续发现</strong><span>轮换来源，避免只看到搜索排名靠前的大厂。</span></div><div><strong>证据收口</strong><span>二级渠道只做线索，最终以招聘官网为准。</span></div><div><strong>长期状态</strong><span>岗位、核验时间和投递阶段持续留在你的数据库。</span></div><div><strong>安全行动</strong><span>敏感资料、附件和最终提交始终需要确认。</span></div></section>
-    <footer><span>秋招雷达 · JOB PILOT</span><p>招聘信息以企业官网实时状态为准；仓库不包含真实岗位或个人投递数据。</p></footer>
+    <footer><span>job-radar · JOB RADAR</span><p>招聘信息以企业官网实时状态为准；仓库不包含真实岗位或个人投递数据。</p></footer>
   </main>;
 }

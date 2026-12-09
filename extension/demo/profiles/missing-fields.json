@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 2,
+  "personal": { "name": "缺项测试求职者（虚构）", "gender": "", "birthDate": "" },
+  "contact": { "phone": "", "email": "missing-fields@example.com", "currentCity": "" },
+  "education": { "school": "广州大学", "major": "软件工程", "educationLevel": "本科", "graduationDate": "2027-06", "gpa": "", "ranking": "" },
+  "educations": [ { "school": "广州大学", "major": "软件工程", "educationLevel": "本科", "graduationDate": "2027-06", "gpa": "", "ranking": "" } ],
+  "awards": [],
+  "projects": [],
+  "internships": [],
+  "certificates": [],
+  "competitions": [],
+  "introduction": { "selfEvaluation": "", "selfDescription": "虚构缺项测试：请检查插件是否保留缺失字段为空，并提示原因。" }
+}

@@ -1,0 +1,36 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const ts = require('typescript');
+const cache = new Map();
+function load(name) {
+  const file = path.resolve(__dirname, '../app', name + '.ts');
+  if (cache.has(file)) return cache.get(file);
+  const compiledModule = { exports: {} };
+  const code = ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
+  vm.runInNewContext(code, { module: compiledModule, exports: compiledModule.exports, require: load, crypto: globalThis.crypto, structuredClone });
+  cache.set(file, compiledModule.exports); return compiledModule.exports;
+}
+const { parseLocal, validateSuggestions, mergeSuggestions } = load('resume-parser');
+const { importApplicationProfile } = load('application-profile');
+const text = '姓名：演示用户\ndemo@example.com 13800000000\n教育背景\n测试大学 本科 GPA:3.6\n获奖经历\n全国竞赛一等奖\n校级奖学金\n自我评价\n善于协作';
+const items = parseLocal(text);
+assert.equal(items.filter(x => x.section === 'awards').length, 2);
+assert.equal(items.find(x => x.field === 'school').value, '测试大学');
+assert.equal(items.find(x => x.field === 'gpa').value, '3.6');
+const old = importApplicationProfile({ contact: { email: 'manual@example.com' }, education: { school: '旧大学', gpa: '4.0' } });
+const selected = items.filter(x => x.section === 'awards');
+const next = mergeSuggestions(old, selected);
+assert.equal(next.awards.length, 2);
+assert.equal(next.contact.email, 'manual@example.com');
+assert.equal(next.education.gpa, '4.0');
+assert.equal(old.awards.length, 0);
+const update = mergeSuggestions(next, [{ section: 'educations', field: 'school', value: '新大学', evidence: '新大学', entry: 0 }], { 'educations:0': old.educations[0].id });
+assert.equal(update.educations.length, 1);
+assert.equal(update.education.school, '新大学');
+assert.equal(update.education.gpa, '4.0');
+assert.throws(() => validateSuggestions([{ section: 'personal', field: 'name', value: '假名字', evidence: '不存在' }], text));
+assert.throws(() => validateSuggestions([{ section: 'awards', field: 'name', value: '奖项', evidence: '获奖经历', entry: -1 }], text));
+assert.equal(validateSuggestions(items, text).length, items.length);
+console.log('PASS: local extraction, multi-awards, source evidence, selective merge, user corrections preserved, existing education target, invalid model output');

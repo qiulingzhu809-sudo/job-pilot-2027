@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 2,
+  "personal": {
+    "name": "测试求职者甲（虚构）",
+    "gender": "女",
+    "birthDate": "2004-05-16",
+    "nationality": "中国",
+    "nativePlace": "广东省广州市",
+    "ethnicity": "汉族",
+    "politicalStatus": "群众"
+  },
+  "contact": { "phone": "", "email": "applicant-a@example.com", "currentCity": "广州" },
+  "education": {
+    "school": "广州大学",
+    "college": "计算机科学与网络工程学院",
+    "major": "软件工程",
+    "educationLevel": "本科",
+    "degree": "学士",
+    "studyType": "全日制",
+    "enrollmentDate": "2023-09",
+    "graduationDate": "2027-06"
+  },
+  "preference": { "targetRoles": "项目管理", "preferredCities": "宁波", "earliestStartDate": "2027-07-01", "expectedSalary": "面议" },
+  "introduction": {
+    "selfEvaluation": "虚构测试资料：做事认真，能够拆解任务、跟踪进度并及时沟通风险。此内容仅用于插件测试。",
+    "selfDescription": "虚构测试资料：具备软件工程学习背景，希望从事技术项目管理。请勿将这份资料作为真实申请提交。"
+  },
+  "awards": [],
+  "internships": [],
+  "projects": [],
+  "certificates": [],
+  "competitions": []
+}

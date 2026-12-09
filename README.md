@@ -1,219 +1,208 @@
 <div align="center">
 
-# 秋招雷达 2027
+# job-radar
 
-**导入岗位、管理网申资料，并启动本地浏览器辅助填写。**
+**A clearer path through campus recruiting.**
 
-把散落在企业招聘官网的岗位整理成可筛选、可核验、可继续行动的投递清单。
+让机会有迹可循，让下一步从容一点。
 
-[快速开始](#-快速开始) · [完整流程](#-完整流程) · [功能介绍](#-核心功能)
+[启动工作台](#启动工作台) · [安装插件](#安装浏览器插件) · [岗位更新](#岗位数据如何更新) · [当前进展](#当前进展与边界)
 
 </div>
 
-![秋招雷达 2027：通用校招岗位工作台](public/job-pilot-cover-v2.png)
+job-radar 把零散的招聘线索、反复修改的求职资料和漫长的申请过程，放进一个可以持续使用的工作空间。你可以先找到值得关注的机会，再决定下一步如何行动。
 
-> 当前在线站点采用私有访问。仓库本身不包含个人简历、账号凭据或真实投递记录。
+> **开发预览，尚未完成完整网申验收。** 岗位同步和工作台已经可用；网页 Harness 与浏览器插件均有填写缺项，尤其是搜索下拉、日期、级联地点和多段经历。自动填写结果始终需要人工核对。
 
-> 当前为开发预览版：尚未提供内置采集器和定时调度；Moka 与中新赛克已有初步适配，完整真实网申流程仍需人工检查。测试通过不代表所有招聘网站或字段都能自动填写。
+## 从哪里开始
 
-## 🧭 什么是秋招雷达？
+| 使用方式 | 适合的场景 | 需要启动什么 |
+| --- | --- | --- |
+| 网页工作台 | 浏览岗位、筛选机会、维护资料与投递进度 | 本地网页；同步私有岗位源还需要 GitHub CLI |
+| 浏览器插件 | 在自己已登录的 Chrome / Edge 当前申请页填写 | 加载 `extension/`，不需要运行 Harness 或模型服务 |
+| 网页智能填写 | 从岗位列表启动独立浏览器，查看填写结果 | `npm run dev:all` 启动网页、Harness、岗位读取器 |
 
-秋招雷达不是一张写死的公司名单，也不是一次性的搜索结果。它把岗位数据、个人网申资料与浏览器执行拆成三层：定时任务负责采集和更新，工作台负责筛选与记录，本地 Browser Harness 负责已支持网站的一键填写，Codex 负责未知网站兜底。
+**插件和网页 Harness 是两套执行路径。** 插件复用当前浏览器登录状态；Harness 每个任务使用独立 Chromium 目录。两者的修复和兼容性不能相互替代，资料也不会自动同步。
 
-当前岗位导入接口仅接受 2027 届、状态为“可投递”的记录；其他届别和关闭状态更新尚未开放。
+## 启动工作台
 
-它不做未经确认的“自动海投”。涉及登录招聘网站、填写个人资料、上传简历和最终提交时，始终由使用者确认。
-
-仓库不内置真实岗位，也不把用户的岗位或投递记录保存在源码中。采集任务或外部数据源通过工作台 API 写入当前用户的数据层，打开工作台即可查看。岗位状态可能随时变化，请始终以企业招聘官网为准。
-
-## 🚀 快速开始
-
-环境要求：Node.js 22.13 或更高版本、Python 3.12 和 [uv](https://docs.astral.sh/uv/)。未知网站需要具备浏览器控制能力的 Codex 或其他 Agent。
+完整本地环境需要 Node.js **22.13+**、Python **3.12+**、[uv](https://docs.astral.sh/uv/) 和 [GitHub CLI](https://cli.github.com/)。仅使用插件不需要这些依赖。
 
 ```bash
-git clone https://github.com/qiulingzhu809-sudo/job-pilot-2027.git
-cd job-pilot-2027
-npm install
+git clone https://github.com/qiulingzhu809-sudo/job-radar.git
+cd job-radar
+npm ci
 npm run setup
 gh auth login
 npm run dev:all
 ```
 
-打开终端显示的本地网址（通常为 `http://localhost:3000`），确认 `http://127.0.0.1:8765/health` 返回 `status: ok`。gh 需要安装 GitHub CLI，并使用有私有数据仓库读取权限的账号登录一次。首次启动会自动初始化数据库并获取 GitHub 最近一次成功采集的数据，无需手动导入；全量导入可能需要几分钟，页面会显示同步状态和云端获取时间。
+- 工作台：[http://localhost:3000](http://localhost:3000)，以终端输出的地址为准。
+- Harness 健康检查：[http://127.0.0.1:8765/health](http://127.0.0.1:8765/health)，应返回 `status: ok`。
+- 首次启动会初始化本地数据库，并读取 GitHub 最新成功数据；大量历史记录的首次导入可能需要几分钟。
+- 私有数据源需要当前 `gh` 账号有仓库读取权限。克隆本公开仓库不会自动授予该权限。
 
-1. 在“网申资料库”保存已确认的个人、联系方式和教育资料，可选择本地 PDF 简历。
-2. 选择岗位，点击“智能填写”，在页面确认框中点击“确认并打开浏览器”。
-3. 在 Harness 打开的 Chromium 中完成登录、验证码和岗位选择；不要在另一个普通浏览器窗口中操作。
-4. 回到工作台点击“我已登录，继续填写”，确认后会读取最新保存的资料。满帮官网跳转到其 Moka 页面、新标签页的恢复已有专门处理。
-5. 检查字段和未映射项，最终提交由你完成。当前实现会在已确认提供简历且发现文件控件时尝试上传，启动前请核对目标与附件。
-
-每个任务使用独立浏览器目录，可以同时打开多个任务；登录态不跨任务共享，新任务可能需要重新登录。重启 Harness 会关闭其管理的窗口并清空内存中的任务，重启后需刷新工作台并重新启动。
-
-## 🔁 完整流程
-
-1. 外部采集器或人工核验从聚合平台、高校就业网、企业招聘源等渠道获取岗位线索（采集器和调度需自行配置）。
-2. 数据任务清洗、去重并核验官方地址，把结果写入 `/api/jobs`。
-3. 工作台读取岗位数据，用户按新鲜度、匹配度、Base 和方向筛选。
-4. 用户在“网申资料库”维护通用个人、教育和求职资料。
-5. 用户选择岗位并点击“智能填写”。
-6. Browser Harness 对已支持网站执行规则填写；其他网站尝试通用识别，失败或缺项时由用户或外部 Agent 接管，尚无自动接管闭环。
-7. 登录、验证码、附件和最终提交分别由用户确认，成功后更新投递进度。
-
-### 从私有岗位源同步
-
-默认使用 `qiulingzhu809-sudo/job-pilot-feed-private`，无需复制私有爬虫代码或配置数据源。使用 `gh auth login` 登录具备该仓库读取权限的账号即可；替换来源时可设置 `JOB_FEED_REPO=owner/private-repo`。最新产物是 `feed-data` 分支的 `manifest.json` 和 `jobs.json.gz`。
-
-正常启动 `npm run dev:all` 会自动检查最新版本，之后每 5 分钟检查一次；`npm run feed:pull` 仅供手动立即检查。该流程只追加公司、岗位名、URL 三元组中尚未存在的记录，不覆盖旧字段或投递进度。日志保存在 `.runtime/feed/sync-runs.jsonl`。网页每分钟刷新岗位列表，显示云端获取时间；历史核验日期不表示今天仍可投。关闭电脑不影响 GitHub 每日采集，重新启动雷达会获取最新成功版本。
-
-采集器应放在独立的私有仓库，工作台只消费标准 JSON。启动工作台后，可读取本地文件：
+只运行网页：
 
 ```bash
-JOB_RADAR_URL=http://localhost:3000 JOB_FEED_URL=/绝对路径/jobs.json npm run feed:sync
-```
-
-也可读取带 Bearer Token 的 HTTPS 地址：
-
-```bash
-export JOB_FEED_URL="https://你的私有存储/jobs.json"
-export JOB_FEED_TOKEN="只读访问令牌"
-npm run feed:sync
-```
-
-`JOB_RADAR_URL` 默认为 `http://127.0.0.1:3000`。部分环境的开发服务器只监听 IPv6 localhost，请按终端实际地址设置为 `http://localhost:3000`。令牌和数据地址只放在本机环境变量中，不提交到仓库。
-
-## ✨ 核心功能
-
-### 📡 持续机会雷达
-
-界面集中展示导入数据中的最近核验、高匹配和正在推进的机会。来源轮换、定时采集和失效复核仍在规划中。
-
-### 🏢 补全公司与行业信息
-
-除职位名称外，同时展示公司类型、行业方向、工作地点和关键技术标签，方便比较不同机会。
-
-### ✅ 官网证据与去重
-
-二级渠道只提供线索，导入者需先回到官方详情页核验；API 校验字段格式，不会自动验证官网真实性。当前按用户、公司、岗位名及官方 URL 的组合去重更新。
-
-### 🧭 投递驾驶舱
-
-选中岗位即可查看建议流程：核验最新 JD、匹配简历材料、协助填写与提交前检查，并可直接打开官方投递页面。
-
-### 🧭 本地 Browser Harness
-
-项目不要求模型 API Key。Harness 只监听 `127.0.0.1`，为每个任务建立独立 Chromium Profile，并提供 Moka、中新赛克的初步适配。入口选择会跳过不可点击的重复按钮；填写支持部分基础字段、标签映射及文本写后校验。复杂教育经历、联动下拉框和站点自定义问题仍需人工处理。
-
-点击启动后有页面内确认和加载提示；本地简历库打开超时或启动请求超时会显示错误。若页面显示“未定位到可填写控件”，不代表该字段已完成。
-
-### 💾 可扩展的数据层
-
-项目已经接入 Cloudflare D1，提供 Agent 岗位导入、去重更新和投递进度 API。
-
-## 🧱 技术栈
-
-- React 19 + TypeScript
-- Next.js App Router 兼容开发体验
-- vinext + Vite
-- Cloudflare Workers / D1
-- Drizzle ORM
-- Tailwind CSS 4
-- ChatGPT Sites 身份认证与托管
-
-## 🧰 只运行网页
-
-环境要求：Node.js 22.13 或更高版本。
-
-```bash
-git clone https://github.com/qiulingzhu809-sudo/job-pilot-2027.git
-cd job-pilot-2027
-npm install
+npm ci
 npm run dev
 ```
 
-打开 `http://localhost:3000`。本地 Sites 登录用户默认为 `seedy@sites.test`。
+该命令不启动 Harness 或岗位读取器。可以在另一个终端运行 `npm run feed:pull` 立即检查岗位更新，或使用下文的自有 JSON 数据源。离线时可以继续查看已成功导入的本地数据。
 
-### 数据库迁移
+## 安装浏览器插件
 
-修改 `db/schema.ts` 后生成迁移：
+当前源码包含 **0.2.2 开发版**，尚未上架 Chrome Web Store / Edge 商店。版本号用于区分代码构建，不表示已经发布正式产品。
 
-```bash
-npm run db:generate
+### 第一次安装
+
+1. 克隆本仓库；或在 GitHub 点击 **Code → Download ZIP**，解压源码。
+2. Chrome 打开 `chrome://extensions`；Edge 打开 `edge://extensions`。
+3. 开启**开发者模式**，点击**加载已解压的扩展程序**。
+4. 选择源码里的 **`extension` 文件夹**。该文件夹直接包含 `manifest.json`，不要选择仓库根目录，也不要选择 ZIP 文件。
+5. 在浏览器扩展菜单固定 **job-radar · 网申填写**。
+
+插件没有构建步骤，不需要启动网页、Python 或浏览器服务。Chrome / Edge 为本次开发目标；Edge 尚未单独做真实站点验收，其他浏览器未验证。
+
+### 导入资料并填写
+
+1. 在工作台的“网申资料库”导入、核对并保存资料，点击**导出备份**得到 JSON。
+2. 在插件中选择**导入资料 JSON**，也支持粘贴 JSON。如果插件是在本机工作台页面打开，还可以点击**读取当前雷达资料**。
+3. 切换到招聘网站的**具体申请表**，在普通 Chrome / Edge 窗口自行完成登录。
+4. 打开插件，点击**识别当前表单**，核对目标网址并勾选资料用途确认。
+5. 点击**一键填写当前页面**，查看逐字段结果；必要时点击**重新检查结果**。
+6. 自行处理缺项、附件和协议，**最终提交由你操作**。
+
+插件不直接识别 PDF。PDF 可以先在工作台本地解析，核对后再导出 JSON。多段教育、实习、项目、奖项、竞赛和证书可以保存到资料库，但网站本身可能没有对应栏目，或控件尚未支持。
+
+`extension/demo/profiles/` 提供完整和缺项测试 JSON，**所有内容均为虚构示例**，不能作为真实求职资格提交。手机号占位值需要替换，网站可能拒绝其格式。
+
+### 更新已有安装
+
+- Git 安装：在原仓库目录执行 `git pull --ff-only`，然后在扩展管理页点击插件的**重新加载**。
+- ZIP 安装：先解压新源码，用完整的新 `extension/` 文件夹替换原安装目录中的文件，再点击**重新加载**。不要只替换弹窗或单个脚本。
+- 重新打开插件并识别表单，无需为更新而刷新尚未保存的招聘申请页。
+- 若提示“填写核心与界面不一致”，必须完整重载插件后再试。旧核心报告不会作为当前填写结果使用。
+
+插件可更新自己在**同一文档中填入且未被改动**的旧值；手动修改、网站原有内容，以及重载前无法追溯归属的值会保留。新 JSON 缺少某字段时，不会自动清空网页旧值。重新导入会替换插件资料并清除旧扫描，需要重新确认填写。
+
+更多权限、限制及测试说明见 [extension/README.md](extension/README.md)。
+
+## 岗位数据如何更新
+
+```text
+私有数据仓库的 GitHub Actions
+    ↓ 定时下载来源、清洗、按键追加
+feed-data 分支：manifest.json + jobs.json.gz
+    ↓ 本机读取器检查版本和 SHA256
+本地岗位数据库
+    ↓ 网页定时刷新
+搜索、城市 / 方向 / 行业筛选、岗位详情与进度
 ```
 
-迁移文件会写入 `drizzle/`，应与代码一并提交。
+- 私有仓库配置每天 **北京时间 08:00（UTC 00:00）**执行，并支持 Actions 手动 **Run workflow**。GitHub 调度可能延迟或跳过，“定时”不代表准点保证。
+- 采集在 GitHub 执行，**电脑和 Codex 不需要保持开启**。
+- `npm run dev:all` 启动的读取器只下载成功产物，不在本机重新爬取；启动时检查，成功后每 **5 分钟**检查一次，失败后每分钟重试。
+- 网页每分钟刷新岗位列表。已拉过代码的项目，启动读取器后同样能获取更新，岗位数据不依赖一次 `git pull`。
+- 公司、岗位名、URL 组合键尚未存在的记录会追加导入；已有记录和投递进度保留。**不会用新来源覆盖旧记录，历史失效信息也可能保留**，申请前要核对官网。
+- 网页显示的获取时间是最近成功产物时间，不表示每条记录已重新核验，更不保证来源覆盖全部岗位。
 
-### 构建与检查
+默认数据源为维护者的私有仓库 `qiulingzhu809-sudo/job-pilot-feed-private`，产物位于 `feed-data` 分支。可用环境变量配置自己的仓库：
+
+```bash
+JOB_FEED_REPO=owner/private-feed npm run dev:all
+```
+
+没有私有仓库权限时，可以使用自己的标准 JSON：
+
+```bash
+JOB_RADAR_URL=http://localhost:3000 JOB_FEED_URL=/absolute/path/jobs.json npm run feed:sync
+```
+
+接口接受 `{ "jobs": [...] }`，当前数据模型限定 **2027 届**，状态可为“可投递”“待核验”或“已截止”；字段契约见 [结果数据契约](skills/campus-job-radar/references/result-schema.md)。`feed:sync` 可做更新；云端读取器使用追加模式。HTTPS 来源和只读令牌也可通过 `JOB_FEED_URL`、`JOB_FEED_TOKEN` 配置，令牌不能写入前端或 Git。
+
+查看最新结果：私有仓库 **Actions** 看运行是否成功，`feed-data/manifest.json` 看获取时间、总数和新增数，工作台顶部看本地是否同步到该版本。本地读取日志位于 `.runtime/feed/sync-runs.jsonl`；云端日志、清洗规则和部署注意事项见 [数据同步说明](docs/sma-feed.md)。
+
+## 从网页走一次申请
+
+1. 在资料库导入 JSON，或上传 PDF 后核对识别草稿，再保存标准资料。教育优先从简历读取，缺失的成绩、奖项、竞赛和自我介绍可补充。
+2. 搜索并选择具体岗位，核对官方地址与招聘状态；汇总线索可能只有公司列表页，需要自行确认真实岗位。
+3. 点击**智能填写**，确认岗位名称与详情／申请链接。也可以选择**先打开岗位，不发送个人资料**。
+4. 在 Harness 打开的独立浏览器进入申请表；如果要求登录或验证码，由你完成，再回到网页点击**继续填写**并确认用途。
+5. 查看任务状态、真实浏览器画面及逐字段报告。需要时暂停，人工补充；未知字段可手动建立映射，核对成功后复用。
+6. 自行上传附件、处理协议和最终提交。按实际结果更新投递阶段，系统不会因为填写结束就标记“已投递”。
+
+网页资料在浏览器 localStorage，插件资料在 `chrome.storage.local`，**导入其中一处不等于另一处也有资料**。Harness 不复用普通 Chrome 或插件的登录状态；每个任务独立保存浏览器状态，重启服务后内存任务不能恢复。
+
+## 当前进展与边界
+
+| 模块 | 当前状态 |
+| --- | --- |
+| 岗位云端采集与本地追加 | 已真实运行，包含版本、校验和错误日志 |
+| 工作台筛选、资料导入与手动进度 | 可用；后台岗位刷新保留所选目标 |
+| PDF 资料解析 | 本地解析 + 草稿核对；复杂布局仍需人工补充 |
+| Chrome 插件 | 开发版；资料导入、部分控件、多段条目、回读和版本校验已有实现 |
+| 网页 Harness | 可打开真实岗位并返回检查报告，完整填写未通过 |
+| 全招聘系统适配 | 尚未实现；不能把 Moka 的验证当作飞书、北森或其他网站的兼容性证明 |
+
+**最近真实验收：2026-12-09。** 网页路径在搜狐具体申请表完成了资料导入、任务启动和结果返回，报告为 13 项已填，但学校／专业搜索、日期和多段经历仍有失败；未上传附件或提交。插件在得力检查了真实交互并修复若干问题，当前学校修复核心仍需完整自动验收。合成测试与手动选中不等同于插件自动填写成功。
+
+详见 [真实流程记录](docs/real-application-workflow.md)、[插件可用性审查](docs/extension-readiness.md)、[测试调研](docs/extension-testing-research.md)。
+
+## 本地存储与隐私
+
+- 公开仓库包含代码、规则和明确标注的虚构测试样例，不包含真实岗位库、个人简历、账号凭据或真实投递记录。
+- 网页资料保存在 localStorage，PDF 保存在 IndexedDB；插件保存在 `chrome.storage.local`。这些都是本地存储，**不是加密保险库**。
+- `.runtime/`、`browser-worker/.runtime/` 保存下载数据、日志、浏览器目录和临时文件；已被 Git 忽略，不能分享或提交。
+- 登录、验证码、证件、附件和最终提交保留人工确认。插件不自动上传文件或点击提交。
+- 默认不需要模型 API Key。可选的简历模型解析会发送用户明确选择的简历文字；可选映射只发送字段标签、选项和资料路径。模型配置和第三方服务的具体费用由使用者管理。
+- 岗位线索、时间与分类来自来源和规则，不代表与企业存在合作，也不保证岗位当前仍开放。
+
+## 开发与检查
 
 ```bash
 npm run lint
 npm run build
+node scripts/test-profile.cjs
+node scripts/test-resume.cjs
+node scripts/test-mapping-api.cjs
+node scripts/test-cloud-feed.cjs
 uv run --project browser-worker python -m unittest discover -s browser-worker/tests -v
+node extension/tests/test-profile.mjs
+node extension/tests/test-background.mjs
+node extension/tests/test-core-version.mjs
+uv run --project browser-worker python -m unittest discover -s extension/tests -p 'test_*.py' -v
 ```
 
-浏览器测试需先执行 `npm run setup`，其中多任务测试会短暂打开两个 Chromium 窗口。测试覆盖基础表单、重复按钮、iframe、满帮标签页恢复和任务隔离，不等同于真实网站端到端验收。
+已启动网页时，可执行岗位选择回归：
 
-## 📁 项目结构
+```bash
+uv run --project browser-worker python scripts/test-radar-selection.py
+```
+
+浏览器回归使用隔离环境和虚构资料，不操作日常浏览器的登录账户。真实站点验收仍需要用户授权和逐字段回读。模型相关服务为可选项，默认本地路径无需模型调用。
 
 ```text
-app/
-├── api/jobs/route.ts       # Agent 岗位导入与查询 API
-├── api/progress/route.ts   # 投递进度 API
-├── chatgpt-auth.ts         # ChatGPT 登录辅助函数
-├── globals.css             # 全局视觉样式
-├── layout.tsx              # 元数据与页面布局
-└── page.tsx                # 岗位库与投递行动台
-db/
-├── index.ts                # D1 / Drizzle 客户端
-└── schema.ts               # 投递进度与搜索请求模型
-drizzle/                    # SQL 迁移
-public/                     # 图标与社交分享图
-skills/campus-job-radar/    # Codex / Claude Code 可复用 Skill
-scripts/sync-job-feed.mjs   # 从私有 JSON 源增量导入岗位
-browser-worker/             # 无模型 API Key 的本地 Browser Harness
-scripts/setup-local.mjs     # 安装 Harness 与 Chromium
-scripts/start-local.mjs     # 同时启动网页与 Harness
-AGENTS.md / CLAUDE.md       # Agent 自动发现的仓库入口
+app/                         网页工作台、资料与 API
+extension/                   无构建步骤的 MV3 浏览器插件
+browser-worker/              Python / Playwright 本地 Harness
+db/ · drizzle/               数据模型、初始化与迁移
+scripts/                     云端读取、导入与回归检查
+docs/                        设计、真实验收及使用说明
+skills/campus-job-radar/     外部 Agent 网申交接流程
 ```
 
-## 🗺 路线图
+内部部分模块和存储键仍使用 `job-pilot`，用于兼容已有资料，不影响项目名称。更改数据库模型后用 `npm run db:generate` 生成迁移，并随代码提交。
 
-- [x] 支持外部采集结果导入 D1 岗位库
-- [x] 在页面中保存关注、准备材料、已投递、测评、面试、Offer 等状态
-- [x] 支持本地标准网申资料、完整度检查与 JSON 导入导出
-- [ ] 支持多份简历版本和站点特有答案管理
-- [x] 提供工作台一键启动的本地 Browser Harness
-- [x] 为未知招聘网站保留 Codex / Claude Code 接管
-- [x] 按公司、岗位名、官方 URL 组合去重并展示最近核验时间
-- [ ] 增加定时增量扫描与失效链接复核
-- [x] Moka 与中新赛克初步适配、多任务浏览器隔离
-- [ ] 完善 Moka 真实表单覆盖，为 Hotjob、飞书招聘和北森增加适配器
-- [ ] 支持 CSV / Excel 导入导出
-- [ ] 增加职位匹配分析与针对性简历建议
+## 部署
 
-## 🔐 隐私与安全
+岗位采集与网页托管独立：GitHub Actions 负责采集，本地或服务器负责读取。网页采用 React / TypeScript、vinext / Vite 与 Cloudflare Workers / D1。仓库中的托管配置依赖实际平台环境，不能把纯静态部署等同于完整服务。
 
-- 仓库不包含真实岗位数据、候选人的个人资料或投递记录。
-- 请勿把招聘网站 Cookie、API Token、简历或其他敏感信息提交到 Git。
-- 标准资料保存在当前浏览器 localStorage，PDF 保存在 IndexedDB；两者均不属于加密保险库。Harness 的上传文件和浏览器登录状态位于 `browser-worker/.runtime/`，不应提交或分享。
-- 自动化只能协助浏览和填写；上传简历、发送消息及最终提交必须由使用者确认。
-- 企业名称和商标归各自权利人所有；收录岗位不代表与相关企业存在合作或背书。
+部署到其他服务器时，需要为读取器配置私有数据仓库的只读认证；不要把 GitHub Token 暴露给前端。Harness 保持本机运行，**不能把 localhost 接口公开到互联网**。插件可以独立使用，无需部署 Harness。
 
-## 🤝 参与贡献
+## 参与与许可
 
-欢迎通过 Issue 补充真实可投的 2027 届岗位、报告失效链接、提出功能建议或改进界面。提交岗位时请附上企业招聘官网链接、Base、岗位方向和最近核验日期。
+欢迎反馈具体网站、字段类型、复现步骤与脱敏截图。请勿在 Issue、PR 或日志中粘贴真实简历、证件、Cookie、验证码或令牌。
 
-## 📄 License
-
-建议以 MIT License 开源。正式公开前，请由仓库所有者确认并添加 `LICENSE` 文件。
-
----
-
-<div align="center">
-
-如果它让你的秋招少开几个标签页，就已经完成了第一阶段使命。
-
-</div>
-
-## 当前数据同步方式（2026-12-08）
-
-SMA 公开 JSON 由私有仓库的 GitHub Actions 每天北京时间 08:00 自动下载并清洗，无需电脑或 Codex 在线。本地 Codex 每日采集已暂停。秋招雷达通过 npm run dev:all 启动云端结果读取器，每 5 分钟检查最新数据并追加导入，历史岗位和投递进度保留；详情参见 [SMA 数据同步说明](docs/sma-feed.md)。
+仓库当前未附开源许可证。公开可见不等于已经授予 MIT 或其他开源许可，许可条款待维护者确定。

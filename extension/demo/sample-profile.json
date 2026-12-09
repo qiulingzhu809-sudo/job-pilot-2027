@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 2,
+  "personal": { "name": "演示求职者（虚构）", "gender": "女", "birthDate": "2003-11-23" },
+  "contact": { "email": "demo@example.com", "phone": "虚构测试号码", "currentCity": "广州" },
+  "introduction": { "selfEvaluation": "这是用于插件测试的虚构资料。我喜欢将复杂任务拆成可验证的小步骤。" },
+  "educations": [
+    { "school": "演示大学", "major": "软件工程", "educationLevel": "本科", "graduationDate": "2027-06" },
+    { "school": "示例研究学院", "major": "计算机科学", "educationLevel": "硕士", "graduationDate": "2029-06" }
+  ],
+  "awards": [ { "name": "示例创新奖（虚构）", "level": "校级", "description": "仅用于检查插件能否填写奖项，不代表真实经历。" } ]
+}
