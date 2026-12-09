@@ -1,6 +1,6 @@
 <div align="center">
 
-# job-radar
+# JobRadar
 
 **A clearer path through campus recruiting.**
 
@@ -10,7 +10,7 @@
 
 </div>
 
-![job-radar 工作台封面](public/job-pilot-cover-v2.png)
+![JobRadar — A clearer path through campus recruiting.](public/jobradar-cover.png)
 
 job-radar 把零散的招聘线索、反复修改的求职资料和漫长的申请过程，放进一个可以持续使用的工作空间。你可以先找到值得关注的机会，再决定下一步如何行动。
 
