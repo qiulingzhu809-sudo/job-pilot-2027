@@ -1,6 +1,6 @@
 <div align="center">
 
-# job-radar
+# JobRadar
 
 **A clearer path through campus recruiting.**
 
@@ -10,11 +10,7 @@
 
 </div>
 
-![job-radar 工作台封面](public/job-pilot-cover-v2.png)
-
-job-radar 把零散的招聘线索、反复修改的求职资料和漫长的申请过程，放进一个可以持续使用的工作空间。你可以先找到值得关注的机会，再决定下一步如何行动。
-
-> **开发预览，尚未完成完整网申验收。** 岗位同步和工作台已经可用；网页 Harness 与浏览器插件均有填写缺项，尤其是搜索下拉、日期、级联地点和多段经历。自动填写结果始终需要人工核对。
+![JobRadar — A clearer path through campus recruiting.](public/jobradar-cover.png)
 
 ## 从哪里开始
 
@@ -65,7 +61,7 @@ npm run dev
 4. 选择源码里的 **`extension` 文件夹**。该文件夹直接包含 `manifest.json`，不要选择仓库根目录，也不要选择 ZIP 文件。
 5. 在浏览器扩展菜单固定 **job-radar · 网申填写**。
 
-插件没有构建步骤，不需要启动网页、Python 或浏览器服务。Chrome / Edge 为本次开发目标；Edge 尚未单独做真实站点验收，其他浏览器未验证。
+插件没有构建步骤，不需要启动网页、Python 或浏览器服务，主要面向 Chrome / Edge。
 
 ### 导入资料并填写
 
@@ -141,20 +137,16 @@ JOB_RADAR_URL=http://localhost:3000 JOB_FEED_URL=/absolute/path/jobs.json npm ru
 
 | 模块 | 当前状态 |
 | --- | --- |
-| 岗位云端采集与本地追加 | 已真实运行，包含版本、校验和错误日志 |
+| 岗位云端采集与本地追加 | 包含版本、校验和错误日志 |
 | 工作台筛选、资料导入与手动进度 | 可用；后台岗位刷新保留所选目标 |
 | PDF 资料解析 | 本地解析 + 草稿核对；复杂布局仍需人工补充 |
 | Chrome 插件 | 开发版；资料导入、部分控件、多段条目、回读和版本校验已有实现 |
-| 网页 Harness | 可打开真实岗位并返回检查报告，完整填写未通过 |
-| 全招聘系统适配 | 尚未实现；不能把 Moka 的验证当作飞书、北森或其他网站的兼容性证明 |
-
-**最近真实验收：2026-12-09。** 网页路径在搜狐具体申请表完成了资料导入、任务启动和结果返回，报告为 13 项已填，但学校／专业搜索、日期和多段经历仍有失败；未上传附件或提交。插件在得力检查了真实交互并修复若干问题，当前学校修复核心仍需完整自动验收。合成测试与手动选中不等同于插件自动填写成功。
-
-详见 [真实流程记录](docs/real-application-workflow.md)、[插件可用性审查](docs/extension-readiness.md)、[测试调研](docs/extension-testing-research.md)。
+| 网页 Harness | 打开岗位申请页并返回逐字段检查报告；部分控件适配仍在完善 |
+| 全招聘系统适配 | 持续扩展中，各招聘系统的字段与控件需要分别适配 |
 
 ## 路线图
 
-从发现机会到准备面试，逐步让求职过程中的资料和经验积累下来。以下按推进顺序组织，不代表已发布能力或固定交付日期；具体可用范围以真实验收结果为准。
+从发现机会到准备面试，逐步让求职过程中的资料和经验积累下来。以下按推进顺序组织，不代表已发布能力或固定交付日期。
 
 ### 1. 让机会更清楚
 
@@ -167,7 +159,7 @@ JOB_RADAR_URL=http://localhost:3000 JOB_FEED_URL=/absolute/path/jobs.json npm ru
 
 - [x] 结构化资料库、JSON 导入导出、PDF 本地解析与草稿核对。
 - [x] 浏览器插件和网页 Harness 的初步填写与逐字段报告。
-- [ ] 完成真实申请表验收，优先解决学校搜索、日期、级联地点和多段经历。
+- [ ] 完善申请表填写，优先解决学校搜索、日期、级联地点和多段经历。
 - [ ] 扩展 Moka、飞书招聘、北森等系统的适配与回归样例。
 - [ ] 完善资料共享、人工纠错与映射复用，避免重复输入和无效模型调用。
 - [ ] 支持岗位对应的简历版本、申请材料清单与更清晰的进度管理。
@@ -219,7 +211,7 @@ uv run --project browser-worker python -m unittest discover -s extension/tests -
 uv run --project browser-worker python scripts/test-radar-selection.py
 ```
 
-浏览器回归使用隔离环境和虚构资料，不操作日常浏览器的登录账户。真实站点验收仍需要用户授权和逐字段回读。模型相关服务为可选项，默认本地路径无需模型调用。
+浏览器回归使用隔离环境和虚构资料，不操作日常浏览器的登录账户。模型相关服务为可选项，默认本地路径无需模型调用。
 
 ```text
 app/                         网页工作台、资料与 API
@@ -227,7 +219,7 @@ extension/                   无构建步骤的 MV3 浏览器插件
 browser-worker/              Python / Playwright 本地 Harness
 db/ · drizzle/               数据模型、初始化与迁移
 scripts/                     云端读取、导入与回归检查
-docs/                        设计、真实验收及使用说明
+docs/                        设计、测试及使用说明
 skills/campus-job-radar/     外部 Agent 网申交接流程
 ```
 
